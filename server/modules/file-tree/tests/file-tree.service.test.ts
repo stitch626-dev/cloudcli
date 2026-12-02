@@ -7,6 +7,9 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import sharp from 'sharp';
+
+import { renderImageThumbnail } from '@/modules/file-tree/image-thumbnail.js';
 import { createFileTreeService } from '@/modules/file-tree/file-tree.service.js';
 import type {
   FileTreeDirectoryEntry,
@@ -56,6 +59,7 @@ function createFakeFileSystem(
   };
 
   return {
+    renderImageThumbnail: unexpectedOperation,
     access: unexpectedOperation,
     stat: unexpectedOperation,
     lstat: unexpectedOperation,
@@ -497,6 +501,7 @@ test('createEntry performs filesystem mutation only through the injected adapter
 function createRealFileSystemService(projectRoot: string, workspaceRoot = projectRoot): FileTreeServices {
   return createFileTreeService({
     fileSystem: {
+      renderImageThumbnail,
       access: (candidatePath) => fsPromises.access(candidatePath),
       stat: (candidatePath) => fsPromises.stat(candidatePath),
       lstat: (candidatePath) => fsPromises.lstat(candidatePath),
@@ -523,7 +528,7 @@ function createRealFileSystemService(projectRoot: string, workspaceRoot = projec
       validatePath: (candidatePath) => validateWorkspacePath(candidatePath),
       resolveReadOnlyRootPath: (candidatePath) => resolveReadOnlyRootPath(candidatePath),
     },
-    resolveMimeType: () => 'text/plain',
+    resolveMimeType: (filePath) => filePath.endsWith('.png') ? 'image/png' : 'text/plain',
     fileSystemConcurrency: 4,
     logger: { error: () => undefined },
     now: () => Date.now(),
@@ -799,7 +804,7 @@ test('cached directories are revalidated when a safe path becomes an escaping sy
   assert.equal(state.opened.length, 1);
 });
 
-test('snapshot preloads breadth-first with a depth bound while excluding dependency directories', async () => {
+test('unfiltered snapshot lists dependency and Git directories but loads them only on expansion', async () => {
   const { root, state, dependencies } = createCachedTreeFixture();
   state.directories.set(root, [createDirectoryEntry('src', true), createDirectoryEntry('docs', true), createDirectoryEntry('node_modules', true), createDirectoryEntry('.git', true)]);
   state.directories.set(path.join(root, 'docs'), [createDirectoryEntry('one', true)]);
@@ -813,9 +818,15 @@ test('snapshot preloads breadth-first with a depth bound while excluding depende
   assert.equal(snapshot.truncated, true);
   assert.equal(snapshot.directories[0].children[0].children, undefined);
   assert.equal(state.opened.some((directory) => /node_modules|\.git/.test(directory)), false);
+  assert.deepEqual(snapshot.directories[0].children.map((child) => child.name).sort(), ['.git', 'docs', 'node_modules', 'src']);
+  state.directories.set(path.join(root, '.git'), [createDirectoryEntry('HEAD', false)]);
+  const expanded = await service.snapshotProjectFiles('p1', { respectGitignore: false, directory: '.git' });
+  assert.equal(expanded.directories[0].children[0].name, 'HEAD');
   const before = state.opened.length;
   await service.listProjectFiles('p1', { respectGitignore: false, shallow: true, directory: 'docs' });
   assert.equal(state.opened.length, before, 'Shallow requests reuse prefetched directories');
+  const filtered = await service.snapshotProjectFiles('p1', { respectGitignore: true });
+  assert.deepEqual(filtered.directories[0].children.map((child) => child.name).sort(), ['docs', 'src']);
 });
 
 test('snapshot directory cap leaves the remaining directories unloaded', async () => {
@@ -878,4 +889,29 @@ test('directory cache evicts least recently used listings when its directory cap
   assert.equal(state.opened.length, 257);
   await service.listProjectFiles('p1', { respectGitignore: false, shallow: true, directory: 'dir-0' });
   assert.equal(state.opened.length, 258);
+});
+
+test('thumbnails are WebP, share simultaneous reads, and change when their source changes', async () => {
+  const root = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'file-tree-thumbnails-'));
+  try {
+    const service = createRealFileSystemService(root);
+    const file = path.join(root, '图片.png');
+    const writeImage = (width: number) => sharp({ create: { width, height: 400, channels: 4, background: '#33669980' } }).png().toFile(file);
+    await writeImage(800);
+    const [one, two] = await Promise.all([
+      service.readThumbnail('p1', file, 256), service.readThumbnail('p1', file, 256),
+    ]);
+    assert.equal(one, two);
+    const meta = await sharp(one).metadata();
+    assert.deepEqual([meta.format, meta.width, meta.height, meta.hasAlpha], ['webp', 256, 128, true]);
+    assert.equal((await sharp(await service.readThumbnail('p1', file, 960)).metadata()).width, 800);
+    await writeImage(400);
+    assert.equal((await sharp(await service.readThumbnail('p1', file, 256)).metadata()).height, 256);
+    await fsPromises.unlink(file);
+    await assert.rejects(service.readThumbnail('p1', file, 256), (e: AppError) => e.statusCode === 404);
+    await fsPromises.writeFile(file, 'invalid image bytes');
+    await assert.rejects(service.readThumbnail('p1', file, 256), (e: AppError) => e.statusCode === 422);
+  } finally {
+    await fsPromises.rm(root, { recursive: true, force: true });
+  }
 });

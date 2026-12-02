@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Download, FileText, FolderPlus, Pencil, RefreshCw, Trash2, Upload, type LucideIcon } from 'lucide-react';
+import { Copy, Download, FileText, FolderPlus, Pencil, Pin, PinOff, RefreshCw, Trash2, Upload, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 
@@ -27,7 +27,7 @@ type ContextMenuAction = {
 };
 
 const CONTEXT_MENU_WIDTH = 200;
-const CONTEXT_MENU_HEIGHT = 300;
+const CONTEXT_MENU_HEIGHT = 348;
 const VIEWPORT_PADDING = 10;
 
 function calculateViewportSafePosition(clientX: number, clientY: number) {
@@ -48,6 +48,8 @@ function calculateViewportSafePosition(clientX: number, clientY: number) {
 export default function FileContextMenu({
   children,
   item,
+  pinned,
+  onTogglePin,
   onRename,
   onDelete,
   onNewFile,
@@ -61,6 +63,8 @@ export default function FileContextMenu({
 }: {
   children: ReactNode;
   item?: FileContextItem | null;
+  pinned?: boolean;
+  onTogglePin?: (path: string) => void;
   onRename?: (item: FileContextItem) => void;
   onDelete?: (item: FileContextItem) => void;
   onNewFile?: (path: string) => void;
@@ -95,85 +99,45 @@ export default function FileContextMenu({
   }, [closeContextMenu]);
 
   const menuActions = useMemo<ContextMenuAction[]>(() => {
-    if (item?.type === 'file') {
-      return [
-        {
-          key: 'rename',
-          icon: Pencil,
-          label: t('fileTree.context.rename', 'Rename'),
-          onSelect: () => onRename?.(item),
-        },
-        {
-          key: 'delete',
-          icon: Trash2,
-          label: t('fileTree.context.delete', 'Delete'),
-          onSelect: () => onDelete?.(item),
-          isDanger: true,
-        },
-        {
-          key: 'copyPath',
-          icon: Copy,
-          label: t('fileTree.context.copyPath', 'Copy Path'),
-          onSelect: () => onCopyPath?.(item),
-          showDividerBefore: true,
-        },
-        {
-          key: 'download',
-          icon: Download,
-          label: t('fileTree.context.download', 'Download'),
-          onSelect: () => onDownload?.(item),
-        },
-      ];
-    }
-
-    if (item?.type === 'directory') {
-      return [
-        {
-          key: 'newFile',
-          icon: FileText,
-          label: t('fileTree.context.newFile', 'New File'),
-          onSelect: () => onNewFile?.(item.path),
-        },
-        {
-          key: 'newFolder',
-          icon: FolderPlus,
-          label: t('fileTree.context.newFolder', 'New Folder'),
-          onSelect: () => onNewFolder?.(item.path),
-        },
-        {
-          key: 'upload',
-          icon: Upload,
-          label: t('fileTree.context.upload', 'Upload Files'),
-          onSelect: () => onUpload?.(item.path),
-        },
-        {
-          key: 'rename',
-          icon: Pencil,
-          label: t('fileTree.context.rename', 'Rename'),
-          onSelect: () => onRename?.(item),
-          showDividerBefore: true,
-        },
-        {
-          key: 'delete',
-          icon: Trash2,
-          label: t('fileTree.context.delete', 'Delete'),
-          onSelect: () => onDelete?.(item),
-          isDanger: true,
-        },
-        {
-          key: 'copyPath',
-          icon: Copy,
-          label: t('fileTree.context.copyPath', 'Copy Path'),
-          onSelect: () => onCopyPath?.(item),
-          showDividerBefore: true,
-        },
-        {
-          key: 'download',
-          icon: Download,
-          label: t('fileTree.context.download', 'Download'),
-          onSelect: () => onDownload?.(item),
-        },
-      ];
+    if (item) {
+      const actions: ContextMenuAction[] = [];
+      if (onTogglePin) actions.push({
+        key: 'pin',
+        label: pinned ? t('fileTree.unpin', 'Unpin') : t('fileTree.pin', 'Pin'),
+        icon: pinned ? PinOff : Pin,
+        onSelect: () => onTogglePin(item.path),
+      });
+      if (item.type === 'directory') {
+        if (onNewFile) actions.push({
+          key: 'newFile', icon: FileText, label: t('fileTree.context.newFile', 'New File'),
+          onSelect: () => onNewFile(item.path),
+        });
+        if (onNewFolder) actions.push({
+          key: 'newFolder', icon: FolderPlus, label: t('fileTree.context.newFolder', 'New Folder'),
+          onSelect: () => onNewFolder(item.path),
+        });
+        if (onUpload) actions.push({
+          key: 'upload', icon: Upload, label: t('fileTree.context.upload', 'Upload Files'),
+          onSelect: () => onUpload(item.path),
+        });
+      }
+      if (onRename) actions.push({
+        key: 'rename', icon: Pencil, label: t('fileTree.context.rename', 'Rename'),
+        onSelect: () => onRename(item), showDividerBefore: item.type === 'directory',
+      });
+      if (onDelete) actions.push({
+        key: 'delete', icon: Trash2, label: t('fileTree.context.delete', 'Delete'),
+        onSelect: () => onDelete(item), isDanger: true,
+      });
+      if (onCopyPath) actions.push({
+        key: 'copyPath', icon: Copy, label: t('fileTree.context.copyPath', 'Copy Path'),
+        onSelect: () => onCopyPath(item), showDividerBefore: actions.length > 0,
+      });
+      if (onDownload) actions.push({
+        key: 'download', icon: Download, label: t('fileTree.context.download', 'Download'),
+        onSelect: () => onDownload(item),
+      });
+      return actions;
     }
 
     return [
@@ -203,7 +167,7 @@ export default function FileContextMenu({
         showDividerBefore: true,
       },
     ];
-  }, [item, onCopyPath, onDelete, onDownload, onNewFile, onNewFolder, onRefresh, onRename, onUpload, t]);
+  }, [item, onTogglePin, pinned, onCopyPath, onDelete, onDownload, onNewFile, onNewFolder, onRefresh, onRename, onUpload, t]);
 
   useEffect(() => {
     if (!isMenuOpen) {

@@ -96,25 +96,21 @@ export function useSidebarController({
   setCurrentProject,
   setSidebarVisible,
   sidebarVisible,
-  keepProjectsExpanded = false,
+  keepProjectsExpanded = true,
 }: UseSidebarControllerArgs) {
   const paletteOps = usePaletteOps();
-  // Remember whether a saved set existed before the first persistence effect.
-  const restoredExpandedProjects = useRef<Set<string> | null>(null);
-  // Project expansion is browser-local; the opt-in preference follows the user.
-  const [expandedProjects, setExpandedProjects] = useState<Set<string>>(() => {
-    restoredExpandedProjects.current = keepProjectsExpanded ? readExpandedProjects() : null;
-    return restoredExpandedProjects.current ?? new Set();
-  });
+  // Only a missing layout can be seeded by navigation. An empty set means the user closed everything.
+  const [expandedProjects, setExpandedProjects] = useState<Set<string> | null>(
+    () => keepProjectsExpanded ? readExpandedProjects() : null,
+  );
   // Detect preference hydration as well as a live toggle without overwriting saved groups.
   const previousKeepProjectsExpanded = useRef(keepProjectsExpanded);
-  // Distinguish the initial restored selection from subsequent navigation.
-  const selectionExpansion = useRef<{ seenSelection: boolean; projectId?: string }>({ seenSelection: false });
+  const previousSelectedProjectId = useRef<string>();
   useEffect(() => {
     const wasEnabled = previousKeepProjectsExpanded.current;
     previousKeepProjectsExpanded.current = keepProjectsExpanded;
     if (!keepProjectsExpanded) {
-      if (wasEnabled && expandedProjects.size > 1) {
+      if (wasEnabled && expandedProjects && expandedProjects.size > 1) {
         const retainedId = selectedProject?.projectId && expandedProjects.has(selectedProject.projectId)
           ? selectedProject.projectId
           : [...expandedProjects][0];
@@ -124,12 +120,12 @@ export function useSidebarController({
     }
     if (!wasEnabled) {
       const saved = readExpandedProjects();
-      restoredExpandedProjects.current = saved;
       if (saved) {
         setExpandedProjects(saved);
         return;
       }
     }
+    if (expandedProjects === null) return;
     try {
       localStorage.setItem(EXPANDED_PROJECTS_STORAGE_KEY, JSON.stringify([...expandedProjects]));
     } catch { /* Keep navigation working when browser storage is unavailable. */ }
@@ -209,16 +205,12 @@ export function useSidebarController({
     // Depending on the full `selectedProject` object (or `selectedSession`) causes
     // websocket-driven list refreshes to re-open projects users manually collapsed.
     const selectedProjectId = selectedProject?.projectId;
-    if (selectionExpansion.current.projectId === selectedProjectId) return;
-    const isInitialSelection = !selectionExpansion.current.seenSelection;
-    selectionExpansion.current.projectId = selectedProjectId;
+    if (previousSelectedProjectId.current === selectedProjectId) return;
+    previousSelectedProjectId.current = selectedProjectId;
     if (!selectedProjectId) return;
-    selectionExpansion.current.seenSelection = true;
-    // A saved set is authoritative on reload, including an intentionally empty set.
-    if (isInitialSelection && keepProjectsExpanded && restoredExpandedProjects.current !== null) return;
 
     setExpandedProjects((prev) => {
-      if (prev.has(selectedProjectId)) {
+      if ((keepProjectsExpanded && prev !== null) || prev?.has(selectedProjectId)) {
         return prev;
       }
       const next = new Set(prev);
@@ -618,7 +610,7 @@ export function useSidebarController({
 
       setExpandedProjects((prev) => {
         const next = keepProjectsExpanded ? new Set(prev) : new Set<string>();
-        if (prev.has(projectId)) {
+        if (prev?.has(projectId)) {
           next.delete(projectId);
         } else {
           next.add(projectId);
@@ -633,7 +625,7 @@ export function useSidebarController({
     (projectId: string) =>
       searchMode === 'running'
         ? !collapsedRunningProjects.has(projectId)
-        : expandedProjects.has(projectId),
+        : expandedProjects?.has(projectId) ?? false,
     [collapsedRunningProjects, expandedProjects, searchMode],
   );
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { test, vi } from 'vitest';
 
 import type { CodeEditorFile } from '@/shared/types';
@@ -9,8 +9,10 @@ const readFile = vi.fn(async () => ({ ok: true, json: async () => ({ content: '#
 const saveFile = vi.fn(async () => ({ ok: true, json: async () => ({ success: true }) }));
 const readFileBlob = vi.fn(async (_project: string, _path: string) => ({ ok: true, blob: async () => new Blob(['asset']) }));
 
+const readFileThumbnail = vi.fn(async (_project: string, _path: string, _width: number) => ({ ok: true, blob: async () => new Blob(['thumb']) }));
+
 vi.mock('@/shared/api', () => ({
-  api: { readFile, saveFile, readFileBlob },
+  api: { readFile, saveFile, readFileBlob, readFileThumbnail },
   readApiJson: async (response: { json: () => Promise<unknown> }) => response.json(),
 }));
 vi.mock('@/shared/context/ThemeContext', () => ({ useTheme: () => ({ isDarkMode: false }) }));
@@ -42,6 +44,100 @@ test.each(['md', 'markdown', 'MD'])('a .%s file opens as a rendered preview and 
   assert.equal(screen.getByTestId<HTMLTextAreaElement>('editor').value, '# Updated preview');
 });
 
+test('Markdown tables render breaks and their contents links resolve inside the preview', async () => {
+  const content = [
+    '[观看节奏](#v2-rhythm)',
+    '',
+    '<a id="v2-rhythm"></a>',
+    '',
+    '| 镜号 | 画面 |',
+    '| --- | --- |',
+    '| SH03 | **总体约束**<br>递钥匙<br><br>**秒级过程**<br />松手 |',
+    '',
+    '写法示例：`<br>`、`<a id="example"></a>`。',
+    '',
+    '其他标记：<u>文字</u>。',
+  ].join('\n');
+  readFile.mockResolvedValueOnce({ ok: true, json: async () => ({ content }) });
+  const { container } = render(<CodeEditor file={file} onClose={() => undefined} />);
+  const link = await screen.findByRole<HTMLAnchorElement>('link', { name: '观看节奏' });
+  const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+  assert.ok(target && container.contains(target));
+  assert.equal(link.target, '');
+  assert.equal(container.textContent!.includes('<a id="v2-rhythm">'), false);
+  const cell = screen.getByRole('cell', { name: /总体约束/ });
+  assert.equal(cell.querySelectorAll('br').length, 4);
+  assert.ok(cell.querySelector('br + br'));
+  assert.equal(cell.textContent, '总体约束递钥匙秒级过程松手');
+  assert.deepEqual(Array.from(container.querySelectorAll('code'), (code) => code.textContent), ['<br>', '<a id="example"></a>']);
+  assert.ok(screen.getByText('其他标记：<u>文字</u>。'));
+});
+
+test('HTML and Markdown request sized thumbnails and fetch the full-size image only on activation', async () => {
+  const relative = '图片要求/镜头%20007.png';
+  const content = [
+    '| 工作候选 |', '| --- |',
+    `| [原图](${relative})<br><a href="${relative}"><img src="${relative}" alt="越柳左肩" width="125" onload="ignored()"></a> |`,
+    '', `![同一张图](${relative})`, '',
+    `<img src="${relative}" width="125" alt="重复图">`, '',
+    '<img src="../共享/替代.png" alt="上级目录">',
+    '', '`<img src="example.png">`', '', '![越界](../../../secret.png)',
+    '', '![远程](https://example.com/test.png)',
+  ].join('\n');
+  const localFile = { ...file, path: '/repo/分镜 #1%/SEG001/文本要求.md' };
+  readFile.mockResolvedValueOnce({ ok: true, json: async () => ({ content }) });
+  readFileBlob.mockClear();
+  readFileThumbnail.mockClear();
+  const createURL = URL.createObjectURL;
+  const revokeURL = URL.revokeObjectURL;
+  let nextUrl = 0;
+  URL.createObjectURL = vi.fn(() => 'blob:preview-' + ++nextUrl);
+  URL.revokeObjectURL = vi.fn();
+  try {
+    const view = render(<CodeEditor file={localFile} projectPath="/repo" onClose={() => undefined} />);
+    const thumb = await screen.findByRole<HTMLImageElement>('img', { name: '越柳左肩' });
+    await waitFor(() => assert.match(thumb.src, /^blob:/));
+    assert.equal(thumb.getAttribute('width'), '125');
+    assert.equal(thumb.getAttribute('onload'), null);
+    assert.equal(readFileBlob.mock.calls.length, 0);
+    assert.deepEqual(readFileThumbnail.mock.calls.map(([project, path, width]) => [project, path, width]).sort(), [
+      ['p1', '/repo/分镜 #1%/SEG001/图片要求/镜头 007.png', 256],
+      ['p1', '/repo/分镜 #1%/SEG001/图片要求/镜头 007.png', 960],
+      ['p1', '/repo/分镜 #1%/共享/替代.png', 960],
+    ].sort());
+    assert.equal(screen.getByAltText<HTMLImageElement>('远程').src, 'https://example.com/test.png');
+    assert.equal(screen.getByText('<img src="example.png">').tagName, 'CODE');
+    let releaseOriginal!: () => void;
+    const originalReady = new Promise<void>(resolve => { releaseOriginal = resolve; });
+    readFileBlob.mockImplementationOnce(async () => {
+      await originalReady;
+      return { ok: true, blob: async () => new Blob(['full-size']) };
+    });
+    const largeThumbnail = screen.getByAltText<HTMLImageElement>('同一张图').src;
+    for (const name of ['越柳左肩', '原图', '同一张图']) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      const original = within(screen.getByRole('dialog')).getByRole('img');
+      if (name === '越柳左肩') {
+        assert.equal(original.getAttribute('src'), largeThumbnail);
+        releaseOriginal();
+      }
+      await waitFor(() => {
+        assert.match(original.getAttribute('src') ?? '', /^blob:/);
+        assert.notEqual(original.getAttribute('src'), largeThumbnail);
+        assert.notEqual(original.getAttribute('src'), thumb.src);
+      });
+      fireEvent.keyDown(document, { key: 'Escape' });
+      assert.equal(screen.queryByRole('dialog'), null);
+    }
+    assert.deepEqual(readFileBlob.mock.calls.map(([p, path]) => [p, path]), [['p1', '/repo/分镜 #1%/SEG001/图片要求/镜头 007.png']]);
+    view.unmount();
+    assert.equal(vi.mocked(URL.revokeObjectURL).mock.calls.length, 4);
+  } finally {
+    URL.createObjectURL = createURL;
+    URL.revokeObjectURL = revokeURL;
+  }
+});
+
 test('switching files resets preview mode, including returning to a previously edited file', async () => {
   const { rerender } = render(<CodeEditor file={file} onClose={() => undefined} />);
   await screen.findByRole('heading', { name: 'Preview title' });
@@ -68,8 +164,34 @@ test.each(['html', 'htm', 'HTML'])('a .%s file opens inside an opaque sandbox an
   assert.equal(screen.getByTestId<HTMLTextAreaElement>('editor').value, html);
 });
 
-test('line references and diff payloads retain source mode', async () => {
-  const { rerender } = render(<CodeEditor file={{ ...file, line: 1 }} onClose={() => undefined} />);
+test('reopening the current document returns to preview with the unsaved buffer', async () => {
+  const { rerender } = render(<CodeEditor file={file} onClose={() => undefined} />);
+  await screen.findByRole('heading', { name: 'Preview title' });
+  fireEvent.click(screen.getByRole('button', { name: 'Edit source' }));
+  fireEvent.change(screen.getByTestId('editor'), { target: { value: '# Unsaved draft' } });
+  const reads = readFile.mock.calls.length;
+  rerender(<CodeEditor file={{ ...file }} onClose={() => undefined} />);
+  await screen.findByRole('heading', { name: 'Unsaved draft' });
+  assert.ok(screen.getByLabelText('Unsaved changes'));
+  assert.equal(readFile.mock.calls.length, reads);
+});
+
+test('a document link to the first line opens in preview', async () => {
+  render(<CodeEditor file={{ ...file, line: 1 }} onClose={() => undefined} />);
+  await screen.findByRole('heading', { name: 'Preview title' });
+  assert.equal(screen.queryByTestId('editor'), null);
+});
+
+test('the file tree previews Task Master PRD text files and opens ordinary text for editing', async () => {
+  const prd = { ...file, name: 'plan.txt', path: '/repo/.taskmaster/docs/plan.txt' };
+  const { rerender } = render(<CodeEditor file={prd} onClose={() => undefined} />);
+  await screen.findByRole('heading', { name: 'Preview title' });
+  rerender(<CodeEditor file={{ ...prd, path: '/repo/plan.txt' }} onClose={() => undefined} />);
+  assert.equal((await screen.findByTestId<HTMLTextAreaElement>('editor')).value, '# Preview title');
+});
+
+test('references deeper in the document and explicit diffs retain source mode', async () => {
+  const { rerender } = render(<CodeEditor file={{ ...file, line: 12 }} onClose={() => undefined} />);
   await screen.findByTestId('editor');
   rerender(<CodeEditor file={{ ...file, diffInfo: { old_string: '# Old', new_string: '# New' } }} onClose={() => undefined} />);
   await waitFor(() => assert.equal(screen.getByTestId<HTMLTextAreaElement>('editor').value, '# New'));

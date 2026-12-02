@@ -1,6 +1,6 @@
 import type { DragEvent, ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Copy, Folder, FolderOpen } from 'lucide-react';
+import { ChevronRight, Copy, Folder, FolderOpen, Pin } from 'lucide-react';
 
 import { cn } from '@/shared/utils';
 import type { FileTreeNode as FileTreeNodeType } from '@/shared/types';
@@ -21,6 +21,8 @@ type FileTreeNodeProps = {
   onDownload?: (item: FileTreeNodeType) => void;
   onUpload?: (path: string) => void;
   onRefresh?: () => void;
+  pinnedPaths?: Set<string>;
+  onTogglePin?: (path: string) => void;
   // Drag-and-drop upload targeting
   dropTarget?: string | null;
   onItemDragOver?: (event: DragEvent<HTMLDivElement>, targetPath: string) => void;
@@ -84,6 +86,8 @@ export default function FileTreeNode({
   onDownload,
   onUpload,
   onRefresh,
+  pinnedPaths,
+  onTogglePin,
   dropTarget,
   onItemDragOver,
   renamingItem,
@@ -95,6 +99,8 @@ export default function FileTreeNode({
   operationLoading,
 }: FileTreeNodeProps) {
   const { t } = useTranslation();
+  const pinned = pinnedPaths?.has(item.path) ?? false;
+  const pinLabel = pinned ? t('fileTree.unpin', 'Unpin') : t('fileTree.pin', 'Pin');
   const isDirectory = item.type === 'directory';
   const isOpen = isDirectory && expandedDirs.has(item.path);
   const hasChildren = Boolean(isDirectory && item.children && item.children.length > 0);
@@ -108,7 +114,7 @@ export default function FileTreeNode({
   );
 
   const rowClassName = cn(
-    'group flex items-center gap-1.5 py-[3px] pr-8 cursor-pointer rounded-sm hover:bg-accent/60 transition-colors duration-100',
+    'group flex items-center gap-1.5 py-[3px] pr-1 cursor-pointer rounded-sm hover:bg-accent/60 transition-colors duration-100',
     isDirectory && isOpen && 'border-l-2 border-primary/30',
     (isDirectory && !isOpen) || !isDirectory ? 'border-l-2 border-transparent' : '',
     'relative',
@@ -156,9 +162,9 @@ export default function FileTreeNode({
       title={t('fileTree.context.copyPath', 'Copy Path')}
       aria-label={t('fileTree.context.copyPath', 'Copy Path')}
       className={cn(
-        'absolute right-1 top-1/2 -translate-y-1/2 rounded p-1',
+        'shrink-0 rounded p-1',
         'bg-background/80 text-muted-foreground opacity-0 transition-opacity',
-        'group-hover:opacity-100 focus-visible:opacity-100 hover:bg-accent hover:text-foreground',
+        'group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-accent hover:text-foreground',
       )}
     >
       <Copy className="h-3.5 w-3.5" />
@@ -173,19 +179,29 @@ export default function FileTreeNode({
       onDragOver={onItemDragOver ? (event) => onItemDragOver(event, dragTargetPath) : undefined}
     >
       <TreeItemIcon item={item} isOpen={isOpen} renderFileIcon={renderFileIcon} />
-      <span className={nameClassName}>{item.name}</span>
+      <span className={nameClassName} title={item.path}>{item.name}</span>
+      {onTogglePin && (
+        <button type="button" aria-label={pinLabel} title={pinLabel} aria-pressed={pinned}
+          onClick={(event) => { event.stopPropagation(); onTogglePin(item.path); }}
+          className={cn('shrink-0 rounded p-1 text-muted-foreground hover:bg-accent focus-visible:opacity-100',
+            pinned ? 'text-primary' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100')}>
+          <Pin className={cn('h-3.5 w-3.5', pinned && 'fill-current')} />
+        </button>
+      )}
       {copyPathHoverButton}
     </div>
   );
 
   // Check if context menu callbacks are provided
-  const hasContextMenu = onRename || onDelete || onNewFile || onNewFolder || onCopyPath || onDownload || onRefresh;
+  const hasContextMenu = onTogglePin || onRename || onDelete || onNewFile || onNewFolder || onCopyPath || onDownload || onRefresh;
 
   return (
     <div className="select-none">
       {hasContextMenu ? (
         <FileContextMenu
           item={item}
+          pinned={pinned}
+          onTogglePin={onTogglePin}
           onRename={onRename}
           onDelete={onDelete}
           onNewFile={onNewFile}
@@ -217,6 +233,8 @@ export default function FileTreeNode({
             <FileTreeNode
               key={child.path}
               item={child}
+              pinnedPaths={pinnedPaths}
+              onTogglePin={onTogglePin}
               level={level + 1}
               expandedDirs={expandedDirs}
               onItemClick={onItemClick}

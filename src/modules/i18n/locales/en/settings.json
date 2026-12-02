@@ -1,4 +1,13 @@
 {
+  "projectPreview": {
+    "title": "Project preview",
+    "remote": "Remote browser",
+    "port": "Local port",
+    "open": "Open preview",
+    "opening": "Opening…",
+    "refresh": "Refresh preview",
+    "unavailable": "Could not open port {{port}}. Check that the HTTP service is running and that you are signed in."
+  },
   "title": "Settings",
   "tabs": {
     "account": "Account",

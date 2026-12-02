@@ -35,6 +35,9 @@
     "completed": "Completed",
     "inProgress": "In Progress",
     "reconnecting": "Reconnecting...",
+    "latencyTitle": "Browser to CloudCLI server round trip",
+    "latencyTimeout": "Timed out",
+    "latencyUnavailable": "Unavailable",
     "chatConnectionLost": "Chat connection lost. Reconnecting..."
   },
   "messages": {
@@ -101,7 +104,38 @@
     "renameSessionHint": "{{title}} (double-click to rename)",
     "renameSessionLabel": "Session title"
   },
+  "quickPush": {
+    "target": "Choose a repository and remote",
+    "loading": "Loading repositories…",
+    "noRepositories": "No Git repository in this folder",
+    "refresh": "Refresh push destinations",
+    "message": "Commit message (optional)",
+    "submit": "Commit & push",
+    "hint": "Commit all saved changes in this repository and push the selected branch. Leave the message blank to use “chore: sync workspace changes”.",
+    "committed": "Committed and pushed.",
+    "pushed": "Pushed existing commits.",
+    "upToDate": "Already up to date.",
+    "synced": "Remote changes synchronized. The local and remote branches are up to date.",
+    "localOnly": "Committed locally. Push failed. You can retry.\n{{detail}}",
+    "errors": {
+      "NO_COMMITS": "There are no changes or commits to push.",
+      "SYNC_CONFLICT": "Local and remote changes conflict. Your local commits are saved. Merge the remote branch and resolve these files before pushing.\n{{detail}}",
+      "SYNC_WORKTREE_CHANGED": "The working copy changed during synchronization. Review the changes and retry.",
+      "SYNC_REMOTE_MOVED": "The remote advanced again during synchronization. Retry to include the newest commits.",
+      "NO_REMOTE": "Configure a Git remote first.",
+      "DETACHED_HEAD": "Switch to a local branch first.",
+      "MULTIPLE_PUSH_URLS": "This remote has multiple push URLs. Choose a remote with a single destination.",
+      "GIT_IN_PROGRESS": "Resolve conflicts and finish the current Git operation before pushing.",
+      "PUSH_BUSY": "A push is already in progress for this repository.",
+      "STALE_TARGET": "The branch or remote changed. Check the refreshed destination and try again."
+    },
+    "pushing": "Pushing…"
+  },
   "fileTree": {
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "pinned": "Pinned",
+    "showGitIgnoredFiles": "Show Git-ignored items",
     "loading": "Loading files...",
     "files": "Files",
     "simpleView": "Simple view",

@@ -4,6 +4,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, test, vi } from 'vitest';
 
 import { useChatComposerState } from '@/modules/chat/hooks/useChatComposerState';
+import { useChatProviderState } from '@/modules/chat/hooks/useChatProviderState';
 import type { LLMProvider, PermissionMode, Project, ProjectSession } from '@/shared/types';
 import { resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
 
@@ -30,23 +31,23 @@ const SESSION: ProjectSession = { id: 'session-1' };
 type SentMessage = {
   type: string;
   options?: {
+    permissionMode?: PermissionMode;
     toolsSettings?: { allowedTools?: string[]; skipPermissions?: boolean };
     skipPermissions?: boolean;
   };
 };
 
 /** Sends one message through the real submit path and returns its `chat.send` options. */
-const submit = async (provider: LLMProvider) => {
+const submit = async (provider: LLMProvider, override?: PermissionMode) => {
   const sent: SentMessage[] = [];
-  const view = renderHook(() =>
-    useChatComposerState({
+  const selectedSession = { ...SESSION, __provider: provider };
+  const view = renderHook(() => {
+    const providerState = useChatProviderState({ selectedSession, selectedProject: PROJECT });
+    const composer = useChatComposerState({
       selectedProject: PROJECT,
-      selectedSession: SESSION,
+      selectedSession,
       currentSessionId: SESSION.id,
-      provider,
-      permissionMode: 'default',
-      cyclePermissionMode: () => undefined,
-      resolvePermissionModeForProvider: () => 'default' as PermissionMode,
+      ...providerState,
       currentProviderModel: 'test-model',
       currentProviderEffort: 'medium',
       isLoading: false,
@@ -59,10 +60,12 @@ const submit = async (provider: LLMProvider) => {
       addMessage: () => undefined,
       setIsUserScrolledUp: () => undefined,
       setPendingPermissionRequests: () => undefined,
-    }),
-  );
+    });
+    return { ...composer, providerState };
+  });
 
   await act(async () => {
+    if (override) view.result.current.providerState.selectPermissionMode(override);
     view.result.current.setInput('hello');
   });
   await act(async () => {
@@ -71,6 +74,8 @@ const submit = async (provider: LLMProvider) => {
 
   const send = sent.find((message) => message.type === 'chat.send');
   assert.ok(send, 'expected the composer to dispatch a chat.send');
+  assert.equal(send.options?.permissionMode, view.result.current.providerState.permissionMode);
+  view.unmount();
   return send.options ?? {};
 };
 
@@ -153,5 +158,29 @@ test('a provider with nothing stored sends empty tool settings, not Claude setti
     disallowedTools: [],
     skipPermissions: false,
   });
+  assert.equal(options.skipPermissions, false);
+});
+
+test('Codex sends the account default on a fresh browser and over a stale last-used mode', async () => {
+  writeUserPreference('codexPermissions', { permissionMode: 'bypassPermissions' });
+  assert.equal((await submit('codex')).permissionMode, 'bypassPermissions');
+
+  localStorage.setItem('permissionMode-last-codex', 'default');
+  assert.equal((await submit('codex')).permissionMode, 'bypassPermissions');
+});
+
+test('Codex honors an explicit session default even when the account uses unrestricted mode', async () => {
+  writeUserPreference('codexPermissions', { permissionMode: 'bypassPermissions' });
+  assert.equal((await submit('codex', 'default')).permissionMode, 'default');
+  assert.equal((await submit('codex')).permissionMode, 'default');
+});
+
+test('Claude sends the displayed mode and preserves tool rules when a session overrides skipping', async () => {
+  seedAllProviderSettings();
+  assert.equal((await submit('claude')).permissionMode, 'bypassPermissions');
+  const options = await submit('claude', 'acceptEdits');
+  assert.equal(options.permissionMode, 'acceptEdits');
+  assert.deepEqual(options.toolsSettings?.allowedTools, ['claude-tool']);
+  assert.equal(options.toolsSettings?.skipPermissions, false);
   assert.equal(options.skipPermissions, false);
 });

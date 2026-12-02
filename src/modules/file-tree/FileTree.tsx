@@ -1,16 +1,18 @@
-import { useCallback, useState, useEffect, useRef } from 'react';
+import { useCallback, useState, useMemo, useEffect, useRef } from 'react';
 import type { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Check, X, Loader2, Folder, Upload } from 'lucide-react';
+import { AlertTriangle, Check, X, Loader2, Folder, Pin, Upload } from 'lucide-react';
 import { cn } from '@/shared/utils';
 import { ICON_SIZE_CLASS, getFileIconData } from '@/modules/file-tree/utils/fileIcons';
 import { useExpandedDirectories } from '@/modules/file-tree/hooks/useExpandedDirectories';
-import { useFileTreeData } from '@/modules/file-tree/hooks/useFileTreeData';
+import { usePinnedFiles } from '@/modules/file-tree/hooks/usePinnedFiles';
+import FileTreeList from '@/modules/file-tree/FileTreeList';
 import { useFileTreeOperations } from '@/modules/file-tree/hooks/useFileTreeOperations';
 import { useFileTreeSearch } from '@/modules/file-tree/hooks/useFileTreeSearch';
 import { useFileTreeUpload } from '@/modules/file-tree/hooks/useFileTreeUpload';
 import type { DirectoryRevealRequest, FileTreeNode,Project } from '@/shared/types';
 import { directoryRevealPaths } from '@/modules/file-tree/utils/revealDirectory';
+import { useUiPreferences, useSetUiPreference } from '@/shared/context/UiPreferencesContext';
 import { ScrollArea, Input } from '@/shared/ui';
 import FileTreeBody from '@/modules/file-tree/FileTreeBody';
 import FileTreeHeader from '@/modules/file-tree/FileTreeHeader';
@@ -46,12 +48,28 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
     }
   }, [toast]);
 
-  const { expandedDirs, toggleDirectory, expandDirectories, collapseAll } = useExpandedDirectories();
-  const { files, loading, refreshing, error, refreshFiles } = useFileTreeData(selectedProject, expandedDirs);
-  const { searchQuery, setSearchQuery, filteredFiles } = useFileTreeSearch({
-    files,
-    expandDirectories,
-  });
+  const browse = useExpandedDirectories();
+  const { expandDirectories } = browse;
+  const pins = usePinnedFiles(selectedProject);
+  const pinnedTree = useExpandedDirectories();
+  const pinDirs = useMemo(() => new Set([...pins.ancestors, ...pinnedTree.expandedDirs]), [pins.ancestors, pinnedTree.expandedDirs]);
+  const { showGitIgnoredFiles } = useUiPreferences();
+  const setPreference = useSetUiPreference();
+  const { files, loading, refreshing, error, refreshFiles, searchQuery, setSearchQuery, filtering,
+    filteredFiles, expandedDirs, toggleSearchDirectory, collapseSearch } =
+    useFileTreeSearch(selectedProject, browse.expandedDirs, showGitIgnoredFiles, pinDirs);
+  const toggleDirectory = filtering ? toggleSearchDirectory : browse.toggleDirectory;
+  const pinnedItems = useMemo(() => {
+    const found = new Map<string, FileTreeNode>();
+    function collect(nodes: FileTreeNode[]) {
+      for (const node of nodes) {
+        if (pins.paths.has(node.path)) found.set(node.path, node);
+        if (node.children && pins.ancestors.has(node.path)) collect(node.children);
+      }
+    }
+    if (pins.paths.size) collect(files);
+    return Array.from(pins.paths).flatMap(path => found.get(path) ?? []);
+  }, [files, pins.paths, pins.ancestors]);
 
   // The reveal request already served, so a later tree refresh does not fold
   // the folders open again over a collapse the user has since made.
@@ -80,6 +98,7 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
   // File operations
   const operations = useFileTreeOperations({
     selectedProject,
+    onPathChanged: pins.changePath,
     onRefresh: refreshFiles,
     showToast,
   });
@@ -190,13 +209,15 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
       )}
 
       <FileTreeHeader
+        showGitIgnoredFiles={showGitIgnoredFiles}
+        onShowGitIgnoredFilesChange={(show) => setPreference('showGitIgnoredFiles', show)}
         searchQuery={searchQuery}
         onSearchQueryChange={setSearchQuery}
         onUploadFiles={upload.handleFileSelect}
         onNewFile={() => operations.handleStartCreate('', 'file')}
         onNewFolder={() => operations.handleStartCreate('', 'directory')}
         onRefresh={refreshFiles}
-        onCollapseAll={collapseAll}
+        onCollapseAll={filtering ? collapseSearch : () => { browse.collapseAll(); pinnedTree.collapseAll(); }}
         loading={refreshing}
         operationLoading={operationLoading}
         isUploading={upload.uploadProgress?.status === 'uploading'}
@@ -244,7 +265,20 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
           </div>
         )}
 
+        {!filtering && pinnedItems.length > 0 && (
+          <section aria-label={t('fileTree.pinned', 'Pinned')} className="mb-2 border-b border-border/60 pb-2">
+            <h3 className="mb-1 flex items-center gap-1.5 px-2 text-xs font-medium text-muted-foreground">
+              <Pin className="h-3 w-3" />{t('fileTree.pinned', 'Pinned')}
+            </h3>
+            <FileTreeList items={pinnedItems} expandedDirs={pinnedTree.expandedDirs}
+              onItemClick={item => item.type === 'directory' ? pinnedTree.toggleDirectory(item.path) : onFileOpen?.(item.path)}
+              pinnedPaths={pins.paths} onTogglePin={pins.togglePin} renderFileIcon={renderFileIcon}
+              onCopyPath={operations.handleCopyPath} />
+          </section>
+        )}
         <FileTreeBody
+          pinnedPaths={pins.paths}
+          onTogglePin={pins.togglePin}
           files={files}
           filteredFiles={filteredFiles}
           error={files.length ? null : error}

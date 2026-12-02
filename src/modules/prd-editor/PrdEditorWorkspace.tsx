@@ -6,8 +6,10 @@ import GenerateTasksModal from '@/modules/prd-editor/modals/GenerateTasksModal';
 import PrdEditorBody from '@/modules/prd-editor/PrdEditorBody';
 import PrdEditorFooter from '@/modules/prd-editor/PrdEditorFooter';
 import PrdEditorHeader from '@/modules/prd-editor/PrdEditorHeader';
+import type { MarkdownPreviewSource } from '@/shared/types';
 
 type PrdEditorWorkspaceProps = {
+  markdownSource?: MarkdownPreviewSource;
   content: string;
   onContentChange: (nextContent: string) => void;
   fileName: string;
@@ -24,6 +26,7 @@ type PrdEditorWorkspaceProps = {
 /** Rendered by PRDEditor inside the prd-editor module to lay out the PRD header, editing body and footer once the document has loaded. */
 export default function PrdEditorWorkspace({
   content,
+  markdownSource,
   onContentChange,
   fileName,
   onFileNameChange,
@@ -37,7 +40,8 @@ export default function PrdEditorWorkspace({
 }: PrdEditorWorkspaceProps) {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
-  const [previewMode, setPreviewMode] = useState<boolean>(false);
+  // Existing PRDs open for reading, while a new template opens ready to edit.
+  const [previewMode, setPreviewMode] = useState(!isNewFile);
   const [wordWrap, setWordWrap] = useState<boolean>(true);
   const [showGenerateModal, setShowGenerateModal] = useState<boolean>(false);
 
@@ -95,6 +99,7 @@ export default function PrdEditorWorkspace({
 
         <div className="flex-1 overflow-hidden">
           <PrdEditorBody
+            markdownSource={markdownSource}
             content={content}
             onContentChange={onContentChange}
             previewMode={previewMode}

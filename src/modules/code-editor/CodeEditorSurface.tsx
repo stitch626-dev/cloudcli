@@ -4,11 +4,12 @@ import { EditorView } from '@codemirror/view';
 import { oneDark } from '@codemirror/theme-one-dark';
 import type { Extension } from '@codemirror/state';
 
-import type { CodeEditorGotoTarget } from '@/shared/types';
+import type { CodeEditorGotoTarget, MarkdownPreviewSource } from '@/shared/types';
 import MarkdownPreview from '@/modules/code-editor/markdown/MarkdownPreview';
 
 type CodeEditorSurfaceProps = {
   content: string;
+  markdownSource?: MarkdownPreviewSource;
   onChange: (value: string) => void;
   previewEnabled: boolean;
   isHtmlFile?: boolean;
@@ -31,6 +32,7 @@ type CodeEditorSurfaceProps = {
 /** Rendered by CodeEditor inside the code-editor module to show either the CodeMirror editing surface or the Markdown/HTML preview. */
 export default function CodeEditorSurface({
   content,
+  markdownSource,
   onChange,
   previewEnabled,
   isHtmlFile = false,
@@ -76,7 +78,7 @@ export default function CodeEditorSurface({
     return (
       <div className="h-full overflow-y-auto bg-white dark:bg-gray-900">
         <div className="prose prose-sm mx-auto max-w-4xl px-8 py-6 dark:prose-invert prose-headings:font-semibold prose-a:text-blue-600 prose-code:text-sm prose-pre:bg-gray-900 prose-img:rounded-lg dark:prose-a:text-blue-400">
-          <MarkdownPreview content={content} />
+          <MarkdownPreview content={content} source={markdownSource} />
         </div>
       </div>
     );

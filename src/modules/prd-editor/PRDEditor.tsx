@@ -112,6 +112,11 @@ export default function PRDEditor({
   return (
     <>
       <PrdEditorWorkspace
+        markdownSource={{
+          filePath: file?.path || `.taskmaster/docs/${ensurePrdExtension(fileName)}`,
+          projectPath,
+          projectId: file?.projectId || project?.projectId,
+        }}
         content={content}
         onContentChange={setContent}
         fileName={fileName}

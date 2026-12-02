@@ -111,11 +111,13 @@ function ChatInterface({
     currentProviderModel,
     currentProviderModelOptions,
     permissionMode,
+    permissionModeReady,
     pendingPermissionRequests,
     setPendingPermissionRequests,
     availablePermissionModes,
     selectPermissionMode,
     cyclePermissionMode,
+    bindDraftPermissionMode,
     providerModelCatalog,
     providerModelsLoading,
     providerModelActions,
@@ -183,10 +185,11 @@ function ChatInterface({
   // the session gateway before the first send. Record it locally and put it
   // in the URL — this id never changes again, so there is no later handoff.
   const handleSessionEstablished = useCallback<NonNullable<ChatInterfaceProps['onSessionEstablished']>>((sessionId, context) => {
+    bindDraftPermissionMode(sessionId);
     setCurrentSessionId(sessionId);
     onSessionEstablished?.(sessionId, context);
     onNavigateToSession?.(sessionId);
-  }, [setCurrentSessionId, onSessionEstablished, onNavigateToSession]);
+  }, [bindDraftPermissionMode, setCurrentSessionId, onSessionEstablished, onNavigateToSession]);
 
   const {
     input,
@@ -215,6 +218,7 @@ function ChatInterface({
     getInputProps,
     isDragActive,
     openAttachmentPicker,
+    buildSendOptions,
     handleSubmit,
     handleSendMenuChoice,
     backgroundSendPrompt,
@@ -395,12 +399,12 @@ function ChatInterface({
     const scheduled = await scheduleMessage({
       content,
       scheduledFor,
-      options: { model: currentProviderModel, effort: currentProviderEffort, permissionMode },
+      options: buildSendOptions(content),
     });
     if (scheduled) {
       setInput('');
     }
-  }, [currentProviderEffort, currentProviderModel, input, permissionMode, scheduleMessage, setInput]);
+  }, [buildSendOptions, input, scheduleMessage, setInput]);
 
   const permissionContextValue = useMemo(() => ({
     pendingPermissionRequests,
@@ -542,7 +546,8 @@ function ChatInterface({
             </div>
           )}
 
-          <ChatComposer
+        {permissionModeReady ? (
+        <ChatComposer
           pendingPermissionRequests={pendingPermissionRequests}
           handlePermissionDecision={handlePermissionDecision}
           handleGrantToolPermission={handleGrantToolPermission}
@@ -620,6 +625,9 @@ function ChatInterface({
           sendByCtrlEnter={sendByCtrlEnter}
           supportsSideQuestions={supportsSideQuestions}
         />
+        ) : (
+          <p role="status" className="p-3 text-center text-sm text-muted-foreground">{t('common:status.loading')}</p>
+        )}
         </div>
       </div>
 

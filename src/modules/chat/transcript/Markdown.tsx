@@ -29,16 +29,8 @@ type MarkdownProps = {
 const isExternalHref = (href?: string): boolean =>
   !!href && (/^(https?:|mailto:|tel:|data:)/i.test(href) || href.startsWith('#'));
 
-// Read the trailing `:line` / `:line:col` suffix so the editor can reveal it.
-// Both this and stripLineSuffix are anchored at the end, so callers pass an
-// already-trimmed reference.
-const lineFromRef = (value: string): number | null => {
-  const match = value.match(/:(\d+)(?::\d+)?$/);
-  return match ? Number(match[1]) : null;
-};
-
-// Strip a trailing `:line` / `:line:col` suffix (e.g. `src/foo.ts:130`).
-const stripLineSuffix = (value: string): string => value.replace(/:\d+(?::\d+)?$/, '');
+// Local links use either editor coordinates or a GitHub-style line fragment.
+const FILE_LINE_SUFFIX = /:(\d+)(?::\d+)?$|#L(\d+)(?:-L\d+)?$/;
 
 // Markdown hrefs are URLs, while the editor needs a filesystem path. Decode
 // once at this boundary; repeated decoding would rename literal `%20` files.
@@ -63,7 +55,7 @@ const looksLikeFilePath = (value?: string): value is string => {
   if (!value) {
     return false;
   }
-  const cleaned = stripLineSuffix(value.trim());
+  const cleaned = value.trim().replace(FILE_LINE_SUFFIX, '');
   if (!cleaned || cleaned === '#') {
     return false;
   }
@@ -330,13 +322,14 @@ function MarkdownBodyRenderer({ children, breaks = false }: Omit<MarkdownProps, 
                 // Strip line metadata before decoding so an encoded colon in
                 // a filename is not mistaken for a line suffix. Link text is
                 // already literal text and must not be URL-decoded.
-                const path = stripLineSuffix(reference);
+                const location = reference.match(FILE_LINE_SUFFIX);
+                const path = location ? reference.slice(0, location.index) : reference;
                 const filePath = href === fileRef ? decodeFileHref(path) : path;
                 if (filePath.endsWith('/')) {
                   openDirectory(filePath);
                   return;
                 }
-                openFileInEditor(filePath, lineFromRef(reference));
+                openFileInEditor(filePath, location ? Number(location[1] ?? location[2]) : null);
               }}
             >
               {linkChildren}

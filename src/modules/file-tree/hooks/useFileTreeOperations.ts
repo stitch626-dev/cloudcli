@@ -23,6 +23,7 @@ export type DeleteConfirmation = {
 export type UseFileTreeOperationsOptions = {
   selectedProject: Project | null;
   onRefresh: () => void;
+  onPathChanged?: (oldPath: string, newPath?: string) => void;
   showToast: (message: string, type: 'success' | 'error') => void;
 };
 
@@ -64,6 +65,7 @@ export type UseFileTreeOperationsResult = {
 export function useFileTreeOperations({
   selectedProject,
   onRefresh,
+  onPathChanged,
   showToast,
 }: UseFileTreeOperationsOptions): UseFileTreeOperationsResult {
   const { t } = useTranslation();
@@ -136,6 +138,8 @@ export function useFileTreeOperations({
         throw new Error(data.error || 'Failed to rename');
       }
 
+      const newPath = renamingItem.path.slice(0, -renamingItem.name.length) + renameValue;
+      onPathChanged?.(renamingItem.path, newPath);
       showToast(t('fileTree.toast.renamed', 'Renamed successfully'), 'success');
       onRefresh();
       handleCancelRename();
@@ -144,7 +148,7 @@ export function useFileTreeOperations({
     } finally {
       setOperationLoading(false);
     }
-  }, [renamingItem, renameValue, selectedProject, validateFilename, showToast, t, onRefresh, handleCancelRename]);
+  }, [renamingItem, renameValue, selectedProject, validateFilename, showToast, t, onRefresh, onPathChanged, handleCancelRename]);
 
   // Delete operations
   const handleStartDelete = useCallback((item: FileTreeNode) => {
@@ -171,6 +175,7 @@ export function useFileTreeOperations({
         throw new Error(data.error || 'Failed to delete');
       }
 
+      onPathChanged?.(item.path);
       showToast(
         item.type === 'directory'
           ? t('fileTree.toast.folderDeleted', 'Folder deleted')
@@ -184,7 +189,7 @@ export function useFileTreeOperations({
     } finally {
       setOperationLoading(false);
     }
-  }, [deleteConfirmation, selectedProject, showToast, t, onRefresh, handleCancelDelete]);
+  }, [deleteConfirmation, selectedProject, showToast, t, onRefresh, onPathChanged, handleCancelDelete]);
 
   // Create operations
   const handleStartCreate = useCallback((parentPath: string, type: 'file' | 'directory') => {

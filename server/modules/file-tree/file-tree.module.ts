@@ -6,6 +6,7 @@ import mime from 'mime-types';
 import multer from 'multer';
 
 import { projectsDb } from '@/modules/database/index.js';
+import { renderImageThumbnail } from '@/modules/file-tree/image-thumbnail.js';
 import { createFileTreeRouter } from '@/modules/file-tree/file-tree.routes.js';
 import { createFileTreeService } from '@/modules/file-tree/file-tree.service.js';
 import { readWorkspaceTextFile, writeWorkspaceTextFile } from '@/modules/file-tree/text-file.js';
@@ -34,6 +35,7 @@ function readFileSystemConcurrency(): number {
  * import Node's mutable filesystem APIs themselves.
  */
 const fileTreeFileSystem: FileTreeFileSystem = {
+  renderImageThumbnail,
   access: (candidatePath) => fsPromises.access(candidatePath),
   stat: (candidatePath) => fsPromises.stat(candidatePath),
   lstat: (candidatePath) => fsPromises.lstat(candidatePath),

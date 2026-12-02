@@ -35,6 +35,9 @@
     "completed": "已完成",
     "inProgress": "进行中",
     "reconnecting": "正在重新连接...",
+    "latencyTitle": "浏览器到 CloudCLI 服务端的往返耗时",
+    "latencyTimeout": "超时",
+    "latencyUnavailable": "不可达",
     "chatConnectionLost": "聊天连接已断开，正在重新连接..."
   },
   "messages": {
@@ -99,7 +102,38 @@
     "untitledSession": "未命名会话",
     "projectFiles": "项目文件"
   },
+  "quickPush": {
+    "target": "选择仓库和远端",
+    "loading": "正在读取仓库…",
+    "noRepositories": "此目录下未找到 Git 仓库",
+    "refresh": "刷新推送目标",
+    "message": "提交说明（可选）",
+    "submit": "提交并推送",
+    "hint": "提交仓库中所有已保存的改动并推送所选分支。说明留空时使用「chore: sync workspace changes」。",
+    "committed": "已提交并推送。",
+    "pushed": "已推送本地已有的提交。",
+    "upToDate": "已是最新，无需推送。",
+    "synced": "已同步远端更新，本地与远端分支一致。",
+    "localOnly": "本地已提交，推送失败。处理后可直接重试。\n{{detail}}",
+    "errors": {
+      "NO_COMMITS": "这个仓库还没有可提交或推送的内容。",
+      "SYNC_CONFLICT": "本地和远端的改动有冲突，本地提交已保留。请先合并远端分支，解决以下文件的冲突后再推送。\n{{detail}}",
+      "SYNC_WORKTREE_CHANGED": "同步期间工作区有新改动。请核对后再次提交并推送。",
+      "SYNC_REMOTE_MOVED": "同步期间远端又有新提交。请再次点击推送以同步最新改动。",
+      "NO_REMOTE": "请先为仓库配置远端。",
+      "DETACHED_HEAD": "请先切换到本地分支。",
+      "MULTIPLE_PUSH_URLS": "此远端有多个推送地址，请选择只有一个地址的远端。",
+      "GIT_IN_PROGRESS": "请先解决冲突并完成当前 Git 操作，再推送。",
+      "PUSH_BUSY": "这个仓库正在推送，请稍候。",
+      "STALE_TARGET": "分支或远端已变化，请核对刷新后的目标再推送。"
+    },
+    "pushing": "推送中…"
+  },
   "fileTree": {
+    "pin": "固定",
+    "unpin": "取消固定",
+    "pinned": "已固定",
+    "showGitIgnoredFiles": "显示 Git 忽略项",
     "loading": "正在加载文件...",
     "files": "文件",
     "uploadFiles": "上传文件（每个最大 {{size}}）",

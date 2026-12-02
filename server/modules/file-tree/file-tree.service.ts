@@ -43,6 +43,8 @@ const COMMON_WORKSPACE_DIRECTORY_NAMES = [
 // broad workspace (for example, a user's home directory) cannot exhaust the
 // server heap before the browser has a chance to switch to a narrower project.
 const MAXIMUM_FILE_TREE_ENTRIES = 10_000;
+const MAX_THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024;
+const MAX_CACHED_THUMBNAILS = 256;
 const DIRECTORY_CACHE_TTL_MS = 20_000;
 const MAXIMUM_CACHED_DIRECTORIES = 256;
 const MAXIMUM_CACHED_ENTRIES = 30_000;
@@ -204,6 +206,10 @@ export function createFileTreeService(dependencies: FileTreeServiceDependencies)
     ? Math.floor(dependencies.fileSystemConcurrency)
     : 1;
   const { acquire, release } = createConcurrencyLimiter(concurrencyLimit);
+  const thumbnailLimit = createConcurrencyLimiter(2);
+  const thumbnailCache = new Map<string, Buffer>();
+  const pendingThumbnails = new Map<string, Promise<Buffer>>();
+  let thumbnailCacheBytes = 0;
   const directoryCache = new Map<string, CachedDirectory>();
   const pendingDirectories = new Map<string, {
     projectRoot: string;
@@ -388,17 +394,18 @@ export function createFileTreeService(dependencies: FileTreeServiceDependencies)
     }
     const canonicalRoot = await fileSystem.realpath(projectRoot);
     if (refresh) invalidateDirectoryCache(projectRoot);
+    if (!respectGitignore) {
+      return { projectRoot, canonicalRoot, includeEntry: () => true, filterSignature: 'all' };
+    }
     let includeEntry = includeEntryByFallbackDirectoryNames;
     let filterSignature = 'fallback';
-    if (respectGitignore) {
-      try {
-        const content = await fileSystem.readTextFile(path.join(projectRoot, '.gitignore'));
-        includeEntry = createGitignoreEntryFilter(projectRoot, content);
-        filterSignature = `gitignore:${content}`;
-      } catch (error) {
-        if (readErrorCode(error) !== 'ENOENT') {
-          dependencies.logger.error(`Error reading .gitignore in "${projectRoot}"`, error);
-        }
+    try {
+      const content = await fileSystem.readTextFile(path.join(projectRoot, '.gitignore'));
+      includeEntry = createGitignoreEntryFilter(projectRoot, content);
+      filterSignature = `gitignore:${content}`;
+    } catch (error) {
+      if (readErrorCode(error) !== 'ENOENT') {
+        dependencies.logger.error(`Error reading .gitignore in "${projectRoot}"`, error);
       }
     }
     return { projectRoot, canonicalRoot, includeEntry, filterSignature };
@@ -519,6 +526,24 @@ export function createFileTreeService(dependencies: FileTreeServiceDependencies)
     }
 
     return resolvePathInsideProject(projectRoot, targetPath);
+  }
+
+  async function generateThumbnail(key: string, filePath: string, width: number) {
+    await thumbnailLimit.acquire();
+    try {
+      const bytes = await fileSystem.renderImageThumbnail(filePath, width);
+      thumbnailCache.set(key, bytes);
+      thumbnailCacheBytes += bytes.length;
+      for (const [oldKey, oldBytes] of thumbnailCache) {
+        if (thumbnailCacheBytes <= MAX_THUMBNAIL_CACHE_BYTES && thumbnailCache.size <= MAX_CACHED_THUMBNAILS) break;
+        thumbnailCache.delete(oldKey);
+        thumbnailCacheBytes -= oldBytes.length;
+      }
+      return bytes;
+    } finally {
+      thumbnailLimit.release();
+      pendingThumbnails.delete(key);
+    }
   }
 
   async function cleanupTemporaryFiles(files: FileTreeUploadedFile[]): Promise<void> {
@@ -650,6 +675,40 @@ export function createFileTreeService(dependencies: FileTreeServiceDependencies)
       }
     },
 
+    async readThumbnail(projectId, filePath, width) {
+      const projectRoot = await resolveProjectRoot(projectId);
+      const requested = await resolveReadablePath(projectRoot, filePath);
+      try {
+        // Check the symlink target against the same readable roots before consulting the cache.
+        const canonical = await fileSystem.realpath(requested);
+        if (canonical !== requested) await resolveReadablePath(projectRoot, canonical);
+        if (!dependencies.resolveMimeType(canonical).startsWith('image/')) {
+          throw createFileTreeError('Expected an image', 415, 'NOT_AN_IMAGE');
+        }
+        await fileSystem.access(canonical);
+        const stat = await fileSystem.stat(canonical);
+        const key = JSON.stringify([canonical, stat.ino, stat.size, stat.mtimeMs ?? stat.mtime.getTime(), stat.ctimeMs, width]);
+        const cached = thumbnailCache.get(key);
+        if (cached) {
+          thumbnailCache.delete(key);
+          thumbnailCache.set(key, cached);
+          return cached;
+        }
+        const pending = pendingThumbnails.get(key);
+        if (pending) return await pending;
+        if (pendingThumbnails.size >= 128) throw createFileTreeError('Thumbnail queue is full', 503, 'THUMBNAILS_BUSY');
+        const work = generateThumbnail(key, canonical, width);
+        pendingThumbnails.set(key, work);
+        return await work;
+      } catch (error) {
+        mapFileSystemError(error, {
+          ENOENT: { message: 'File not found', statusCode: 404 },
+          EACCES: { message: 'Permission denied', statusCode: 403 },
+          EPERM: { message: 'Permission denied', statusCode: 403 },
+        });
+      }
+    },
+
     async openFile(projectId, filePath) {
       const projectRoot = await resolveProjectRoot(projectId);
       const resolvedPath = await resolveReadablePath(projectRoot, filePath);
@@ -726,7 +785,8 @@ export function createFileTreeService(dependencies: FileTreeServiceDependencies)
       const enqueueChildren = (children: FileTreeNode[], depth: number) => {
         for (const child of children) {
           if (child.type !== 'directory' || child.isSymlink) continue;
-          if (depth > SNAPSHOT_MAXIMUM_DEPTH) {
+          // Keep dependency and VCS directories visible, but load them only on expansion.
+          if (depth > SNAPSHOT_MAXIMUM_DEPTH || IGNORED_DIRECTORY_NAMES.has(child.name)) {
             snapshot.truncated = true;
           } else {
             queue.push({ path: child.path, depth });

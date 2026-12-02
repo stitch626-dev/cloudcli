@@ -91,6 +91,18 @@ import the service from `server/modules/providers/index.ts`.
 - `sessions` handles runtime event normalization and history fetches.
 - `sessionSynchronizer` handles file-backed session indexing into `sessionsDb`.
 
+### Codex model discovery
+
+The Codex model adapter reads `debug models` from the project's bundled
+`@openai/codex` CLI, which refreshes the catalog for the local Codex account.
+Public models and supported reasoning levels flow into the picker automatically;
+hidden models are excluded. The first read has an eight-second timeout. Successful
+results are cached for five minutes, then refreshed in the background. Failed or
+empty reads retain the last good list (or the built-in fallback) and retry after
+30 seconds. Custom models and the custom-models-only preference are still merged
+by `providerModelsService`. Keep `@openai/codex` and `@openai/codex-sdk` aligned
+when updating the runtime, and verify fallback metadata against its bundled catalog.
+
 ## How To Add A Provider
 
 1. Add the provider id everywhere it is part of the contract.

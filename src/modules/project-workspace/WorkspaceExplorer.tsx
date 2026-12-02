@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { FileTree } from '@/modules/file-tree';
 import { FolderBrowserModal } from '@/modules/project-creation-wizard';
+import ExplorerQuickPush from '@/modules/project-workspace/ExplorerQuickPush';
 import { api } from '@/shared/api';
 import type { DirectoryRevealRequest, Project } from '@/shared/types';
 
@@ -63,6 +64,7 @@ export default function WorkspaceExplorer({ project, onFileOpen, onProjectSelect
         <button onClick={() => setBrowsing(true)} className="mt-1 block w-full truncate text-left text-xs text-foreground/80 hover:text-primary" title={project.path || project.fullPath}>
           {project.path || project.fullPath}
         </button>
+        <ExplorerQuickPush key={project.projectId} projectId={project.projectId} />
         {error && <p role="alert" className="mt-2 break-words text-xs text-destructive">{error}</p>}
       </div>
       <div className="min-h-0 flex-1">

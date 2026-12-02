@@ -5,8 +5,10 @@ import { EditorView } from '@codemirror/view';
 import CodeMirror from '@uiw/react-codemirror';
 
 import { MarkdownPreview } from '@/modules/code-editor';
+import type { MarkdownPreviewSource } from '@/shared/types';
 
 type PrdEditorBodyProps = {
+  markdownSource?: MarkdownPreviewSource;
   content: string;
   onContentChange: (nextContent: string) => void;
   previewMode: boolean;
@@ -17,6 +19,7 @@ type PrdEditorBodyProps = {
 /** Rendered by PrdEditorWorkspace inside the prd-editor module to switch the PRD between markdown editing and rendered preview. */
 export default function PrdEditorBody({
   content,
+  markdownSource,
   onContentChange,
   previewMode,
   isDarkMode,
@@ -30,7 +33,7 @@ export default function PrdEditorBody({
   if (previewMode) {
     return (
       <div className="prose prose-gray h-full max-w-none overflow-y-auto p-6 dark:prose-invert">
-        <MarkdownPreview content={content} />
+        <MarkdownPreview content={content} source={markdownSource} />
       </div>
     );
   }

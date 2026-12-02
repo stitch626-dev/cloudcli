@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { CODEX_PREDEFINED_MODELS } from '@/modules/providers/list/codex/codex-models.provider.js';
+import { CODEX_PREDEFINED_MODELS, CodexProviderModels } from '@/modules/providers/list/codex/codex-models.provider.js';
 
 const require = createRequire(import.meta.url);
 
@@ -90,6 +90,135 @@ test('lists only models the bundled Codex CLI has metadata for', async () => {
       .filter((value) => !bundledSlugs.has(value)),
     [],
   );
+});
+
+test('GPT-6.2 fallback metadata matches the CLI used by conversations', async () => {
+  const { models } = JSON.parse(await runChatCodexCli(['debug', 'models', '--bundled'])) as {
+    models: Array<{
+      slug: string;
+      default_reasoning_level: string;
+      supported_reasoning_levels: Array<{ effort: string }>;
+    }>;
+  };
+  for (const slug of ['gpt-6.2-sol', 'gpt-6.2-astra']) {
+    const bundled = models.find((model) => model.slug === slug);
+    const option = findCodexModel(slug);
+    assert.ok(bundled, `The installed CLI must know ${slug} even offline`);
+    assert.ok(option, `The offline picker must include ${slug}`);
+    assert.equal(option.effort?.default, bundled.default_reasoning_level);
+    assert.deepEqual(option.effort?.values.map(({ value }) => value), bundled.supported_reasoning_levels.map(({ effort }) => effort));
+  }
+});
+
+const publicModel = (slug: string, fields: Record<string, unknown> = {}) => ({
+  slug,
+  display_name: slug,
+  visibility: 'list',
+  ...fields,
+});
+
+test('discovers new public models and supported effort metadata without exposing hidden entries', async () => {
+  const provider = new CodexProviderModels(async () => ({ models: [
+    publicModel('gpt-6.2-sol', {
+      display_name: 'GPT-6.2-Sol',
+      description: 'Current model',
+      default_reasoning_level: 'low',
+      supported_reasoning_levels: [
+        { effort: 'low', description: 'Quick' }, { effort: 'ultra' },
+        { effort: 'future-effort' }, { effort: 'low', description: 'Quick' }, null,
+      ],
+    }),
+    publicModel('future-model', { default_reasoning_level: 'unknown', supported_reasoning_levels: [{ effort: 'high' }] }),
+    publicModel('internal-model', { visibility: 'hide' }),
+    { slug: 'missing-visibility' },
+    publicModel('bad model id'),
+    publicModel('gpt-6.2-sol'),
+    null,
+  ] }));
+  const catalog = await provider.getSupportedModels();
+  assert.deepEqual(catalog.OPTIONS, [
+    { value: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', description: 'Current model', effort: {
+      default: 'low', values: [{ value: 'low', description: 'Quick' }, { value: 'ultra' }],
+    } },
+    { value: 'future-model', label: 'future-model', effort: { values: [{ value: 'high' }] } },
+  ]);
+  assert.equal(catalog.DEFAULT, 'gpt-6.2-sol');
+});
+
+test('concurrent first reads share discovery and callers cannot mutate the cached catalog', async () => {
+  let reads = 0;
+  let release!: (catalog: unknown) => void;
+  const discovered = new Promise<unknown>((resolve) => { release = resolve; });
+  const provider = new CodexProviderModels(() => { reads++; return discovered; });
+  const first = provider.getSupportedModels();
+  const second = provider.getSupportedModels();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(reads, 1);
+  release({ models: [publicModel('gpt-6.2-sol')] });
+  const [a, b] = await Promise.all([first, second]);
+  a.OPTIONS[0].label = 'Changed by caller';
+  assert.equal(b.OPTIONS[0].label, 'gpt-6.2-sol');
+  assert.equal((await provider.getSupportedModels()).OPTIONS[0].label, 'gpt-6.2-sol');
+  assert.equal(reads, 1);
+});
+
+test('stale reads return immediately while one background refresh discovers a later release', async () => {
+  let time = 0;
+  let reads = 0;
+  let release!: (catalog: unknown) => void;
+  const provider = new CodexProviderModels(async () => {
+    reads++;
+    if (reads === 1) return { models: [publicModel('gpt-6.2-sol')] };
+    return new Promise<unknown>((resolve) => { release = resolve; });
+  }, () => time);
+  await provider.getSupportedModels();
+  time = 5 * 60_000 - 1;
+  await provider.getSupportedModels();
+  assert.equal(reads, 1);
+  time++;
+  assert.equal((await provider.getSupportedModels()).OPTIONS[0].value, 'gpt-6.2-sol');
+  assert.equal((await provider.getSupportedModels()).OPTIONS[0].value, 'gpt-6.2-sol');
+  assert.equal(reads, 2);
+  release({ models: [publicModel('future-release'), publicModel('gpt-6.2-sol')] });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal((await provider.getSupportedModels()).OPTIONS[0].value, 'future-release');
+});
+
+test('discovery failures keep the picker available, retry soon, and retain the last good list', async () => {
+  let time = 0;
+  let reads = 0;
+  const provider = new CodexProviderModels(async () => {
+    reads++;
+    if (reads !== 2) throw new Error('CLI unavailable');
+    return { models: [publicModel('gpt-6.2-sol')] };
+  }, () => time);
+  assert.deepEqual(await provider.getSupportedModels(), CODEX_PREDEFINED_MODELS);
+  time = 29_999;
+  await provider.getSupportedModels();
+  assert.equal(reads, 1);
+  time = 30_000;
+  await provider.getSupportedModels();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual((await provider.getSupportedModels()).OPTIONS.map(({ value }) => value), ['gpt-6.2-sol']);
+  time += 5 * 60_000;
+  await provider.getSupportedModels();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(reads, 3);
+  assert.deepEqual((await provider.getSupportedModels()).OPTIONS.map(({ value }) => value), ['gpt-6.2-sol']);
+});
+
+test('empty, malformed, or hidden-only catalogs fall back to the built-in picker', async () => {
+  for (const result of [null, {}, { models: 'invalid' }, { models: [] }, { models: [publicModel('hidden', { visibility: 'hide' })] }]) {
+    const provider = new CodexProviderModels(async () => result);
+    assert.deepEqual(await provider.getSupportedModels(), CODEX_PREDEFINED_MODELS);
+  }
+});
+
+test('discovery preserves the existing default while it remains in the native catalog', async () => {
+  const provider = new CodexProviderModels(async () => ({ models: [
+    publicModel('gpt-6.2-sol'), publicModel(CODEX_PREDEFINED_MODELS.DEFAULT),
+  ] }));
+  assert.equal((await provider.getSupportedModels()).DEFAULT, CODEX_PREDEFINED_MODELS.DEFAULT);
 });
 
 test('defaults Codex chats to a model the picker lists', () => {

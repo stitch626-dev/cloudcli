@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { render, screen, waitFor } from '@testing-library/react';
 import { test, vi } from 'vitest';
 
+import { UiPreferencesProvider } from '@/shared/context/UiPreferencesContext';
 import type { Project } from '@/shared/types';
 
 /**
@@ -41,7 +42,7 @@ const { default: FileTree } = await import('@/modules/file-tree/FileTree');
 const project: Project = { projectId: 'p1', displayName: 'personal', fullPath: ROOT, path: ROOT };
 
 test('a relative directory reference expands that folder in the tree', async () => {
-  render(<FileTree selectedProject={project} revealDirectory={{ path: 'decisions/' }} />);
+  render(<FileTree selectedProject={project} revealDirectory={{ path: 'decisions/' }} />, { wrapper: UiPreferencesProvider });
 
   await waitFor(() => assert.ok(screen.getByText('decisions')));
   // Visible only because the folder was expanded for us.
@@ -49,7 +50,7 @@ test('a relative directory reference expands that folder in the tree', async () 
 });
 
 test('a folder nobody asked for stays closed', async () => {
-  render(<FileTree selectedProject={project} revealDirectory={null} />);
+  render(<FileTree selectedProject={project} revealDirectory={null} />, { wrapper: UiPreferencesProvider });
 
   await waitFor(() => assert.ok(screen.getByText('decisions')));
   assert.equal(screen.queryByText('0001-first.md'), null);

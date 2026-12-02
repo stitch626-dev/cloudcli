@@ -14,6 +14,7 @@ export type UiPreferences = {
   showThinking: boolean;
   sendByCtrlEnter: boolean;
   sidebarVisible: boolean;
+  showGitIgnoredFiles: boolean;
   keepProjectsExpanded: boolean;
   voiceEnabled: boolean;
 };
@@ -29,7 +30,8 @@ const DEFAULTS: UiPreferences = {
   showThinking: true,
   sendByCtrlEnter: false,
   sidebarVisible: true,
-  keepProjectsExpanded: false,
+  showGitIgnoredFiles: true,
+  keepProjectsExpanded: true,
   voiceEnabled: false,
 };
 

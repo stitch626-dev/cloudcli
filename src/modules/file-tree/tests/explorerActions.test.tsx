@@ -11,7 +11,13 @@ afterEach(cleanup);
 
 test('explorer toolbar keeps file actions without view switches', () => {
   const refresh = vi.fn();
-  render(<FileTreeHeader searchQuery="" onSearchQueryChange={vi.fn()} onRefresh={refresh} />);
+  const toggle = vi.fn();
+  render(<FileTreeHeader searchQuery="" onSearchQueryChange={vi.fn()} onRefresh={refresh}
+    showGitIgnoredFiles onShowGitIgnoredFilesChange={toggle} />);
+  const checkbox = screen.getByRole('checkbox', { name: 'Show Git-ignored items' });
+  expect((checkbox as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(checkbox);
+  expect(toggle).toHaveBeenCalledWith(false);
   expect(screen.queryByLabelText('fileTree.compactView')).toBeNull();
   expect(screen.queryByLabelText('fileTree.detailedView')).toBeNull();
   fireEvent.click(screen.getByLabelText('Refresh'));

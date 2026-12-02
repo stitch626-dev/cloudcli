@@ -1,12 +1,13 @@
 import { WifiOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import WorkspaceLatency from '@/modules/project-workspace/WorkspaceLatency';
 import { useWebSocket } from '@/shared/context/WebSocketContext';
 
 /**
  * Rendered by WorkspaceHeader so that a lost chat connection is visible on
  * every tab: while the socket is down nothing typed into the chat can reach the
- * server. Shows nothing while connected or during the first handshake.
+ * server. The HTTP round trip remains visible when the chat socket reconnects.
  */
 export default function WorkspaceConnectionStatus() {
   const { t } = useTranslation();
@@ -24,6 +25,7 @@ export default function WorkspaceConnectionStatus() {
       <div role="status" aria-live="polite" className="sr-only">
         {isDisconnected ? description : null}
       </div>
+      <WorkspaceLatency />
       {isDisconnected && (
         // Hidden from screen readers, which get the live region above instead.
         // Between sm and xl the title box is capped at a third of a narrow

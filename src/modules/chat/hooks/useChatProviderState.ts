@@ -10,7 +10,9 @@ import type { PendingPermissionRequest, PermissionMode,
   ProviderModelOption,
   ProviderModelsDefinition } from '@/shared/types';
 import { DEFAULT_EFFORT_VALUE } from '@/shared/constants';
-import { readSelectedProvider, writeSelectedProvider } from '@/shared/selectedProvider';
+import { useChatPermissionMode } from '@/modules/chat/hooks/useChatPermissionMode';
+import { useSelectedProvider } from '@/shared/hooks/useSelectedProvider';
+import { writeSelectedProvider } from '@/shared/selectedProvider';
 
 const FALLBACK_PROVIDER_EFFORT_VALUES: Partial<Record<LLMProvider, readonly string[]>> = {
   // Superset used only before the model catalog loads; `ultracode` belongs to the
@@ -129,13 +131,11 @@ const getSessionSelectionKey = (provider: LLMProvider, sessionId: string): strin
   `${provider}:${sessionId}`
 );
 
-export function useChatProviderState({ selectedSession, selectedProject: _selectedProject }: UseChatProviderStateArgs) {
-  const [permissionMode, setPermissionMode] = useState<PermissionMode>('default');
+export function useChatProviderState({ selectedSession, selectedProject }: UseChatProviderStateArgs) {
   const [pendingPermissionRequests, setPendingPermissionRequests] = useState<PendingPermissionRequest[]>([]);
-  // The provider the composer sends under. Held here rather than read from
-  // storage per render because switching it has to reset the model menu, the
-  // permission mode and the session in one commit.
-  const [provider, setProvider] = useState<LLMProvider>(readSelectedProvider);
+  const lastProvider = useSelectedProvider();
+  const sessionProvider = selectedSession?.__provider ?? selectedSession?.provider;
+  const provider = sessionProvider ?? lastProvider;
   // Every provider's chosen model, not just the active one: switching provider
   // must restore the model that provider was last used with, and the catalogue
   // that validates them arrives asynchronously per provider.
@@ -400,29 +400,8 @@ export function useChatProviderState({ selectedSession, selectedProject: _select
   }, [providerEfforts, providerModels, reconcileStoredEffort]);
 
   useEffect(() => {
-    const validModes = getPermissionModesForProvider(provider);
-    const sessionSavedMode = selectedSession?.id
-      ? (localStorage.getItem(`permissionMode-${selectedSession.id}`) as PermissionMode | null)
-      : null;
-    // Fall back to the last mode picked for this provider: a brand-new chat
-    // only receives its session id after the first send, so without this the
-    // mode chosen beforehand would snap back to the default as soon as the
-    // session id appears.
-    const providerSavedMode = localStorage.getItem(`permissionMode-last-${provider}`) as PermissionMode | null;
-    const savedMode = [sessionSavedMode, providerSavedMode].find(
-      (mode): mode is PermissionMode => Boolean(mode && validModes.includes(mode)),
-    );
-    setPermissionMode(savedMode ?? getDefaultPermissionModeForProvider(provider));
-  }, [selectedSession?.id, provider, getDefaultPermissionModeForProvider, getPermissionModesForProvider]);
-
-  useEffect(() => {
-    if (!selectedSession?.__provider || selectedSession.__provider === provider) {
-      return;
-    }
-
-    setProvider(selectedSession.__provider);
-    writeSelectedProvider(selectedSession.__provider);
-  }, [provider, selectedSession]);
+    if (sessionProvider) writeSelectedProvider(sessionProvider);
+  }, [sessionProvider]);
 
   // Permission prompts belong to a session, not to the transient provider
   // selection that is synchronized after navigation.
@@ -432,30 +411,17 @@ export function useChatProviderState({ selectedSession, selectedProject: _select
     );
   }, [selectedSession?.id]);
 
-  const selectPermissionMode = useCallback((nextMode: PermissionMode) => {
-    setPermissionMode(nextMode);
-
-    // Persist per provider as well as per session: a brand-new chat has no
-    // session id yet, and the per-provider key keeps the choice sticky when
-    // the real id arrives (and for future sessions of this provider).
-    localStorage.setItem(`permissionMode-last-${provider}`, nextMode);
-    if (selectedSession?.id) {
-      localStorage.setItem(`permissionMode-${selectedSession.id}`, nextMode);
-    }
-  }, [provider, selectedSession?.id]);
-
-  const cyclePermissionMode = useCallback(() => {
-    const modes = getPermissionModesForProvider(provider);
-
-    const currentIndex = modes.indexOf(permissionMode);
-    const nextIndex = (currentIndex + 1) % modes.length;
-    selectPermissionMode(modes[nextIndex]);
-  }, [permissionMode, provider, getPermissionModesForProvider, selectPermissionMode]);
-
   const availablePermissionModes = useMemo(
     () => getPermissionModesForProvider(provider),
     [getPermissionModesForProvider, provider],
   );
+  const chatPermissions = useChatPermissionMode({
+    provider,
+    projectId: selectedProject?.projectId,
+    sessionId: selectedSession?.id,
+    modes: availablePermissionModes,
+    defaultMode: getDefaultPermissionModeForProvider(provider),
+  });
 
   /**
    * Both default to false until the matrix loads, so an affordance is never
@@ -480,9 +446,8 @@ export function useChatProviderState({ selectedSession, selectedProject: _select
   /** Model and reasoning effort recorded for the open session by the backend. */
   const [sessionSelection, setSessionSelection] = useState<SessionProviderSelection | null>(null);
   const selectedSessionId = selectedSession?.id?.trim() || null;
-  const selectedSessionProvider = selectedSession?.__provider ?? provider;
   const selectedSessionKey = selectedSessionId
-    ? getSessionSelectionKey(selectedSessionProvider, selectedSessionId)
+    ? getSessionSelectionKey(provider, selectedSessionId)
     : null;
   const selectedSessionKeyRef = useRef<string | null>(selectedSessionKey);
   selectedSessionKeyRef.current = selectedSessionKey;
@@ -490,7 +455,7 @@ export function useChatProviderState({ selectedSession, selectedProject: _select
   const activeSessionSelection = sessionSelection
     && selectedSessionId
     && sessionSelection.sessionId === selectedSessionId
-    && sessionSelection.provider === selectedSessionProvider
+    && sessionSelection.provider === provider
     ? sessionSelection
     : null;
   const sessionModel = activeSessionSelection?.model ?? null;
@@ -505,7 +470,7 @@ export function useChatProviderState({ selectedSession, selectedProject: _select
     }
 
     let cancelled = false;
-    const targetProvider = selectedSessionProvider;
+    const targetProvider = provider;
     const targetSessionKey = getSessionSelectionKey(targetProvider, selectedSessionId);
 
     const loadSessionSelection = async () => {
@@ -549,7 +514,7 @@ export function useChatProviderState({ selectedSession, selectedProject: _select
     return () => {
       cancelled = true;
     };
-  }, [selectedSessionId, selectedSessionProvider]);
+  }, [selectedSessionId, provider]);
 
   /**
    * Applies a model choice.
@@ -823,19 +788,17 @@ export function useChatProviderState({ selectedSession, selectedProject: _select
 
   return {
     provider,
-    setProvider,
+    setProvider: writeSelectedProvider,
     providerModels,
     setStoredProviderModel,
     currentProviderEffort,
     currentProviderEffortOptions,
     currentProviderModel,
     currentProviderModelOptions,
-    permissionMode,
+    ...chatPermissions,
     pendingPermissionRequests,
     setPendingPermissionRequests,
     availablePermissionModes,
-    selectPermissionMode,
-    cyclePermissionMode,
     providerModelCatalog,
     providerModelsLoading,
     providerModelActions,

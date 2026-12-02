@@ -204,3 +204,16 @@ test('two edits in one batch both survive', async () => {
   assert.equal(result.current.codeEditorSettings.fontSize, '20');
   assert.equal(result.current.codeEditorSettings.wordWrap, true);
 });
+
+test('an open settings dialog follows account permissions and keeps an edit when immediately closed', async () => {
+  const { result, unmount } = await renderSettings();
+  const store = await loadPreferenceStore();
+  act(() => store.writeUserPreference('codexPermissions', { permissionMode: 'bypassPermissions' }));
+  assert.equal(result.current.codexPermissionMode, 'bypassPermissions');
+
+  act(() => result.current.setCodexPermissionMode('acceptEdits'));
+  unmount();
+  assert.deepEqual(store.readUserPreference('codexPermissions', null), { permissionMode: 'acceptEdits' });
+  assert.equal(store.readUserPreference('claudePermissions', null), null);
+  store.resetUserPreferences();
+});

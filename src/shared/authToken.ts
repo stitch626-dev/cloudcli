@@ -108,3 +108,18 @@ export const storeAuthToken = (token: unknown): boolean => {
   }
   return true;
 };
+
+/** Stable account scope for locally stored explorer preferences and metadata. */
+export function getStoredAuthUserId(): string | null {
+  try {
+    const token = getStoredAuthToken();
+    if (!token) return null;
+    const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=')));
+    const userId = claims.userId ?? claims.sub ?? claims.username;
+    return typeof userId === 'string' || typeof userId === 'number' ? String(userId) : null;
+  } catch {
+    // Unidentified sessions still work, but cannot share or persist private paths.
+    return null;
+  }
+}

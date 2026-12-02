@@ -8,6 +8,7 @@ import { AppError, getGitErrorDetails } from '@/shared/utils.js';
 
 // cross-spawn: drop-in spawn with Windows .cmd/PATHEXT resolution.
 import { parseGitLogWithStats, parseGitStatusOutput } from './git-parsing.service.js';
+import { listQuickPushTargets, quickPush } from './git-quick-push.service.js';
 import { deleteLocalBranch } from './git-branch.service.js';
 import { getBranchDiffForFile, listBranchDiffFiles } from './git-branch-diff.service.js';
 
@@ -1433,6 +1434,45 @@ router.post('/pull', async (req, res) => {
       error: errorMessage, 
       details: details
     });
+  }
+});
+
+function runQuickPushGit(args: string[], cwd: string) {
+  return spawnAsync('git', args, {
+    cwd,
+    env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+function sendQuickPushError(res, error) {
+  const status = error instanceof AppError ? error.statusCode : 500;
+  res.status(status).json({ error: { code: error.code, message: error.message } });
+}
+
+router.get('/quick-push/targets', async (req, res) => {
+  const { project } = req.query;
+  if (typeof project !== 'string' || !project) return res.status(400).json({ error: 'Project id is required' });
+  try {
+    const projectPath = await getActualProjectPath(project);
+    res.json({ targets: await listQuickPushTargets(projectPath, runQuickPushGit) });
+  } catch (error) {
+    sendQuickPushError(res, error);
+  }
+});
+
+router.post('/quick-push', async (req, res) => {
+  const { project, repository, targetId, message = '' } = req.body;
+  if (typeof project !== 'string' || !project || typeof repository !== 'string' || !repository
+    || typeof targetId !== 'string' || !/^[0-9a-f]{64}$/.test(targetId)
+    || typeof message !== 'string' || message.includes('\0')) {
+    return res.status(400).json({ error: 'Invalid quick push request' });
+  }
+  try {
+    const projectPath = await getActualProjectPath(project);
+    res.json(await quickPush(projectPath, repository, targetId, message, runQuickPushGit));
+  } catch (error) {
+    sendQuickPushError(res, error);
   }
 });
 

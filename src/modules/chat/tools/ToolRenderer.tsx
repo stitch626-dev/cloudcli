@@ -1,6 +1,7 @@
 import React, { memo, useMemo, useCallback } from 'react';
 
 import type { DiffLine, Project,ToolStatus } from '@/shared/types';
+import { getDocumentPreviewFormat } from '@/shared/utils';
 import { formatToolDisplayName, getToolConfig } from '@/modules/chat/tools/configs/toolConfigs';
 import { OneLineDisplay } from '@/modules/chat/tools/OneLineDisplay';
 import { BashCommandDisplay } from '@/modules/chat/tools/BashCommandDisplay';
@@ -300,10 +301,17 @@ export const ToolRenderer: React.FC<ToolRendererProps> = memo(({
     }
 
     const handleTitleClick = (toolName === 'Edit' || toolName === 'Write' || toolName === 'ApplyPatch') && contentProps.filePath && onFileOpen
-      ? () => onFileOpen(contentProps.filePath, {
+      ? () => {
+        // A completed edit may contain only a fragment. Read the saved document for its preview.
+        if (toolStatus === 'completed' && getDocumentPreviewFormat(contentProps.filePath)) {
+          onFileOpen(contentProps.filePath);
+          return;
+        }
+        onFileOpen(contentProps.filePath, {
           old_string: contentProps.oldContent,
-          new_string: contentProps.newContent
-        })
+          new_string: contentProps.newContent,
+        });
+      }
       : undefined;
 
     // Not memoized on purpose: `createDiff` is the session's cached calculator,

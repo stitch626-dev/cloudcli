@@ -1,4 +1,13 @@
 {
+  "projectPreview": {
+    "title": "项目预览",
+    "remote": "远程浏览器",
+    "port": "本机端口",
+    "open": "打开预览",
+    "opening": "正在打开…",
+    "refresh": "刷新预览",
+    "unavailable": "无法打开端口 {{port}}。请确认本机 HTTP 服务正在运行，并检查 Cloud CLI 登录状态。"
+  },
   "title": "设置",
   "tabs": {
     "account": "账户",
@@ -233,6 +242,11 @@
       "light": "浅色",
       "dark": "深色",
       "system": "跟随系统外观"
+    },
+    "keepProjectsExpanded": {
+      "section": "侧栏",
+      "label": "保持项目展开",
+      "description": "每个项目都可以单独展开或收起。刷新或重新打开页面时，此浏览器会记住你的选择。"
     },
     "projectSorting": {
       "label": "项目排序",

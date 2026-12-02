@@ -739,7 +739,8 @@ export function useChatComposerState({
   // queued message keeps the provider settings it was composed under even if
   // it is later dispatched outside this composer (app-level auto-send).
   const buildSendOptions = useCallback((currentInput: string): QueuedSendOptions => {
-    const getToolsSettings = () => readUserPreference(
+    const mode = resolvePermissionModeForProvider(provider, permissionMode);
+    const storedSettings = readUserPreference(
       PROVIDER_PERMISSION_PREFERENCE_KEYS[provider],
       {
         allowedTools: [],
@@ -748,12 +749,16 @@ export function useChatComposerState({
       },
     );
 
-    const toolsSettings = getToolsSettings();
+    // These runtimes also consume a skip flag. It must agree with the mode
+    // shown in the composer, including when this session overrides Settings.
+    const toolsSettings = provider === 'claude' || provider === 'cursor'
+      ? { ...storedSettings, skipPermissions: mode === 'bypassPermissions' }
+      : storedSettings;
 
     return {
       model: currentProviderModel,
       effort: currentProviderEffort,
-      permissionMode: resolvePermissionModeForProvider(provider, permissionMode),
+      permissionMode: mode,
       toolsSettings,
       skipPermissions: toolsSettings?.skipPermissions || false,
       sessionSummary: getNotificationSessionSummary(selectedSession, currentInput),
@@ -1884,6 +1889,7 @@ export function useChatComposerState({
     getInputProps,
     isDragActive,
     openAttachmentPicker: open,
+    buildSendOptions,
     handleSubmit,
     handleSendMenuChoice,
     backgroundSendPrompt,

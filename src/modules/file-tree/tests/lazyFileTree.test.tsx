@@ -67,6 +67,19 @@ test('a previous project response cannot overwrite the current project', async (
   expect(result.current.files[0].name).toBe('new.txt');
 });
 
+test('switching visibility isolates the cached listings for the same project', async () => {
+  const ignored: FileTreeNode = { name: 'private.log', path: '/repo/private.log', type: 'file' };
+  getFileTreeSnapshot.mockImplementation(async (_id, _options, _dir, _force, respectGitignore) =>
+    response('/repo', [{ path: '/repo', children: respectGitignore ? root : [...root, ignored] }]));
+  const hook = renderHook(({ show }) => useFileTreeData(project, undefined, show), { initialProps: { show: true } });
+  await waitFor(() => expect(hook.result.current.files).toContainEqual(ignored));
+  hook.rerender({ show: false });
+  await waitFor(() => expect(hook.result.current.files).toEqual(root));
+  hook.rerender({ show: true });
+  expect(hook.result.current.files).toContainEqual(ignored);
+  expect(getFileTreeSnapshot).toHaveBeenCalledTimes(2);
+});
+
 test('returning to a project and remounting reuse the authenticated cache immediately', async () => {
   getFileTreeSnapshot.mockImplementation(async (id) => id === 'p1' ? fullResponse() : response('/new', [{ path: '/new', children: [] }]));
   const hook = renderHook(({ selected }) => useFileTreeData(selected), { initialProps: { selected: project } });

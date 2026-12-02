@@ -135,6 +135,17 @@ export function createFileTreeRouter(
     response.json(await services.readTextFile(readProjectId(request), filePath));
   }, logger));
 
+  router.get('/projects/:projectId/files/thumbnail', createRouteHandler(async (request, response) => {
+    const filePath = readRequiredString(request.query.path, 'path', 'Invalid file path');
+    const width = request.query.width;
+    if (width !== '256' && width !== '960') {
+      throw new AppError('Invalid thumbnail width', { statusCode: 400, code: 'INVALID_THUMBNAIL_WIDTH' });
+    }
+    const bytes = await services.readThumbnail(readProjectId(request), filePath, width === '256' ? 256 : 960);
+    response.setHeader('Cache-Control', 'private, no-cache');
+    response.vary('Authorization').vary('Cookie').type('image/webp').send(bytes);
+  }, logger));
+
   router.get('/projects/:projectId/files/content', createRouteHandler(async (request, response) => {
     const filePath = readRequiredString(request.query.path, 'path', 'Invalid file path');
     const file = await services.openFile(readProjectId(request), filePath);

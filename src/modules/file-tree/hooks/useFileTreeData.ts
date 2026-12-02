@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api, readApiErrorMessage } from '@/shared/api';
-import { AUTH_SESSION_CLEARED_EVENT, AUTH_SESSION_EXPIRED_EVENT, getStoredAuthToken } from '@/shared/authToken';
+import { AUTH_SESSION_CLEARED_EVENT, AUTH_SESSION_EXPIRED_EVENT, getStoredAuthUserId } from '@/shared/authToken';
 import { FILE_TREE_CHANGED_EVENT } from '@/shared/constants';
 import type { Project, FileTreeNode, FileTreeSnapshot } from '@/shared/types';
 
@@ -36,22 +36,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener(FILE_TREE_CHANGED_EVENT, (event) => {
     const detail = (event as CustomEvent<{ filePath?: string }>).detail;
     // An editor can save while the explorer is hidden, so invalidation must outlive its hook.
-    if (detail?.filePath) invalidateRelatedProjects(cacheScope(), detail.filePath);
+    if (detail?.filePath) invalidateRelatedProjects(getStoredAuthUserId(), detail.filePath);
   });
-}
-
-function cacheScope(): string | null {
-  try {
-    const token = getStoredAuthToken();
-    if (!token) return null;
-    const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    const claims = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=')));
-    const userId = claims.userId ?? claims.sub ?? claims.username;
-    return typeof userId === 'string' || typeof userId === 'number' ? String(userId) : null;
-  } catch {
-    // Unidentified sessions still work, but cannot share or persist private paths.
-    return null;
-  }
 }
 
 function readCache(key: string, scope: string | null): CachedProject | undefined {
@@ -125,11 +111,11 @@ function buildTree(root: string, directories: Map<string, DirectoryListing>, fai
 }
 
 /** Used by FileTree to show cached projects immediately and preload bounded directory batches. */
-export function useFileTreeData(selectedProject: Project | null, expandedDirs?: Set<string>): UseFileTreeDataResult {
+export function useFileTreeData(selectedProject: Project | null, expandedDirs?: Set<string>, showGitIgnoredFiles = true): UseFileTreeDataResult {
   const projectId = selectedProject?.projectId;
   const projectPath = selectedProject?.path || selectedProject?.fullPath || '';
-  const scope = cacheScope();
-  const key = JSON.stringify([scope, projectId, projectPath]);
+  const scope = getStoredAuthUserId();
+  const key = JSON.stringify([scope, projectId, projectPath, showGitIgnoredFiles]);
   // Tag displayed data with its owner so switching projects cannot flash the previous tree.
   const [state, setState] = useState<TreeState>(() => {
     const cached = readCache(key, scope);
@@ -158,7 +144,7 @@ export function useFileTreeData(selectedProject: Project | null, expandedDirs?: 
     const controller = new AbortController();
     pendingRef.current.set(directory, controller);
     try {
-      const response = await api.getFileTreeSnapshot(projectId, { signal: controller.signal }, directory, force);
+      const response = await api.getFileTreeSnapshot(projectId, { signal: controller.signal }, directory, force, !showGitIgnoredFiles);
       if (!response.ok) {
         const body = await response.json().catch(() => null);
         throw new Error(readApiErrorMessage(body) || 'Unable to load this folder.');
@@ -201,7 +187,7 @@ export function useFileTreeData(selectedProject: Project | null, expandedDirs?: 
         setState((previous) => ({ ...previous, loading: false, refreshing: pendingRef.current.has('') }));
       }
     }
-  }, [projectId, key, scope]);
+  }, [projectId, key, scope, showGitIgnoredFiles]);
 
   useEffect(() => {
     const generation = ++generationRef.current;
@@ -227,7 +213,7 @@ export function useFileTreeData(selectedProject: Project | null, expandedDirs?: 
       pending.forEach((controller) => controller.abort());
       pending.clear();
       // Auth removes its token before unmounting the workspace on logout.
-      if (!cacheScope()) clearCache();
+      if (!getStoredAuthUserId()) clearCache();
     };
   }, [key, scope, projectId, refreshKey, loadDirectory]);
 

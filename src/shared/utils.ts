@@ -25,6 +25,42 @@ export function cn(...inputs: ClassValue[]) {
 
 // ---------------------------
 
+//----------------- DOCUMENT PREVIEW PATHS ------------
+
+/** Identifies documents that the editor can render from a project file path. */
+export function getDocumentPreviewFormat(filePath: string) {
+  if (/\.(?:md|markdown)$/i.test(filePath)) return 'markdown';
+  if (/\.html?$/i.test(filePath)) return 'html';
+  // Task Master's PRD editor saves Markdown in .txt files in this directory.
+  if (/(?:^|[/\\])\.taskmaster[/\\]docs[/\\][^/\\]+\.txt$/i.test(filePath)) return 'markdown';
+  return null;
+}
+
+/** Resolve a local URL from its owning file. Leading slashes refer to the project root.
+ * External URLs and fragments return null. Malformed or out-of-project references throw. */
+export function resolvePreviewAsset(reference: string, ownerPath: string, projectPath?: string) {
+  const value = reference.trim().replace(/\\/g, '/');
+  if (!value || /^[?#]|^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(value)) return null;
+  if (value.startsWith('/') && !projectPath) return null;
+
+  const root = projectPath?.replace(/\\/g, '/').replace(/\/+$/, '') ?? '';
+  let owner = ownerPath.replace(/\\/g, '/');
+  if (projectPath && !/^(?:\/|[a-z]:\/)/i.test(owner)) owner = root + '/' + owner;
+  // The owner is a filesystem path, so literal %, # and ? in a directory name are data.
+  const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
+  const origin = 'https://cloudcli-preview.invalid';
+  const base = new URL('/' + encodePath(owner).replace(/^\/+/, ''), origin);
+  const rootUrl = encodePath(root).replace(/^\/+/, '');
+  const resolved = new URL(value.startsWith('/') && rootUrl ? `/${rootUrl}${value}` : value, base);
+  if (resolved.origin !== origin || /%2f|%5c/i.test(resolved.pathname)) throw new Error('Invalid preview path');
+  const decoded = decodeURIComponent(resolved.pathname);
+  const path = owner.startsWith('/') ? decoded : decoded.slice(1);
+  if (root && path !== root && !path.startsWith(root + '/')) throw new Error('Preview resource is outside the project');
+  return { path, fragment: resolved.hash };
+}
+
+// ---------------------------
+
 //----------------- CLIPBOARD ------------
 
 /**

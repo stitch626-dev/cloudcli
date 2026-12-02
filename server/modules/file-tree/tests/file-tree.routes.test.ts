@@ -18,6 +18,7 @@ function createFakeServices(overrides: Partial<FileTreeServices> = {}): FileTree
     createWorkspaceFolder: unexpectedOperation,
     readTextFile: unexpectedOperation,
     openFile: unexpectedOperation,
+    readThumbnail: unexpectedOperation,
     saveTextFile: unexpectedOperation,
     listProjectFiles: unexpectedOperation,
     snapshotProjectFiles: unexpectedOperation,
@@ -223,5 +224,24 @@ test('recursive listings and bounded snapshots compress before entering the tunn
         assert.deepEqual(await response.json(), expected);
       }
     }
+  });
+});
+
+test('thumbnail route accepts only supported widths and revalidates private responses', async () => {
+  const inputs: Parameters<FileTreeServices['readThumbnail']>[] = [];
+  const bytes = Buffer.from('encoded preview');
+  await withFileTreeServer(createFakeServices({ readThumbnail: async (...args) => {
+    inputs.push(args);
+    return bytes;
+  } }), async base => {
+    const url = base + '/api/file-tree/projects/p1/files/thumbnail?path=image.png';
+    for (const width of ['', '&width=0', '&width=10000']) assert.equal((await fetch(url + width)).status, 400);
+    const response = await fetch(url + '&width=256');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('Content-Type'), 'image/webp');
+    assert.equal(response.headers.get('Cache-Control'), 'private, no-cache');
+    assert.match(response.headers.get('Vary') || '', /Authorization/);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+    assert.deepEqual(inputs, [['p1', 'image.png', 256]]);
   });
 });

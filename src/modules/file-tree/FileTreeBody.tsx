@@ -1,4 +1,4 @@
-import type { DragEvent, ReactNode, RefObject } from 'react';
+import type { ComponentProps } from 'react';
 import { AlertTriangle, Folder, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -6,33 +6,12 @@ import type { FileTreeNode } from '@/shared/types';
 import FileTreeEmptyState from '@/modules/file-tree/FileTreeEmptyState';
 import FileTreeList from '@/modules/file-tree/FileTreeList';
 
-type FileTreeBodyProps = {
+type FileTreeBodyProps = Omit<ComponentProps<typeof FileTreeList>, 'items'> & {
   files: FileTreeNode[];
   filteredFiles: FileTreeNode[];
   error?: string | null;
   searchQuery: string;
-  expandedDirs: Set<string>;
-  onItemClick: (item: FileTreeNode) => void;
-  renderFileIcon: (filename: string) => ReactNode;
-  onRename?: (item: FileTreeNode) => void;
-  onDelete?: (item: FileTreeNode) => void;
-  onNewFile?: (path: string) => void;
-  onNewFolder?: (path: string) => void;
-  onCopyPath?: (item: FileTreeNode) => void;
-  onDownload?: (item: FileTreeNode) => void;
-  onUpload?: (path: string) => void;
-  onRefresh?: () => void;
-  // Drag-and-drop upload targeting
-  dropTarget?: string | null;
-  onItemDragOver?: (event: DragEvent<HTMLDivElement>, targetPath: string) => void;
-  // Rename state for inline editing
-  renamingItem?: FileTreeNode | null;
-  renameValue?: string;
-  setRenameValue?: (value: string) => void;
-  handleConfirmRename?: () => void;
-  handleCancelRename?: () => void;
-  renameInputRef?: RefObject<HTMLInputElement>;
-  operationLoading?: boolean;
+
 };
 
 /** Rendered by FileTree to choose between the empty/error states and the file list. */
@@ -41,26 +20,7 @@ export default function FileTreeBody({
   filteredFiles,
   error,
   searchQuery,
-  expandedDirs,
-  onItemClick,
-  renderFileIcon,
-  onRename,
-  onDelete,
-  onNewFile,
-  onNewFolder,
-  onCopyPath,
-  onDownload,
-  onUpload,
-  onRefresh,
-  dropTarget,
-  onItemDragOver,
-  renamingItem,
-  renameValue,
-  setRenameValue,
-  handleConfirmRename,
-  handleCancelRename,
-  renameInputRef,
-  operationLoading,
+  ...rowProps
 }: FileTreeBodyProps) {
   const { t } = useTranslation();
 
@@ -87,26 +47,7 @@ export default function FileTreeBody({
       ) : (
         <FileTreeList
           items={filteredFiles}
-          expandedDirs={expandedDirs}
-          onItemClick={onItemClick}
-          renderFileIcon={renderFileIcon}
-          onRename={onRename}
-          onDelete={onDelete}
-          onNewFile={onNewFile}
-          onNewFolder={onNewFolder}
-          onCopyPath={onCopyPath}
-          onDownload={onDownload}
-          onUpload={onUpload}
-          onRefresh={onRefresh}
-          dropTarget={dropTarget}
-          onItemDragOver={onItemDragOver}
-          renamingItem={renamingItem}
-          renameValue={renameValue}
-          setRenameValue={setRenameValue}
-          handleConfirmRename={handleConfirmRename}
-          handleCancelRename={handleCancelRename}
-          renameInputRef={renameInputRef}
-          operationLoading={operationLoading}
+          {...rowProps}
         />
       )}
     </>

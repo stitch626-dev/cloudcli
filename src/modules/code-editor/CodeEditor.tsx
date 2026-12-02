@@ -11,6 +11,7 @@ import { useHtmlPreviewDocument } from '@/modules/code-editor/hooks/useHtmlPrevi
 import { useCodeEditorSettings } from '@/modules/code-editor/hooks/useCodeEditorSettings';
 import { useEditorKeyboardShortcuts } from '@/modules/code-editor/hooks/useEditorKeyboardShortcuts';
 import type { CodeEditorFile, CodeEditorGotoTarget } from '@/shared/types';
+import { getDocumentPreviewFormat } from '@/shared/utils';
 import { createMinimapExtension, createScrollToFirstChunkExtension, getLanguageExtensions } from '@/modules/code-editor/utils/editorExtensions';
 import { getEditorStyles } from '@/modules/code-editor/utils/editorStyles';
 import { createEditorToolbarPanelExtension } from '@/modules/code-editor/utils/editorToolbarPanel';
@@ -49,15 +50,14 @@ export default function CodeEditor({
   const paletteOps = usePaletteOps();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showDiff, setShowDiff] = useState(Boolean(file.diffInfo));
-  const fileKey = JSON.stringify([file.projectId ?? projectPath, file.path, file.line, Boolean(file.diffInfo)]);
-  const defaultPreview = !file.line && !file.diffInfo;
-  // Keep the user's source/preview choice for this file; a newly opened file
-  // starts in preview unless it was opened at a source line or with a diff.
-  const [previewPreference, setPreviewPreference] = useState({ fileKey, enabled: defaultPreview });
-  if (previewPreference.fileKey !== fileKey) {
-    setPreviewPreference({ fileKey, enabled: defaultPreview });
+  const defaultPreview = !file.diffInfo && (file.line ?? 1) === 1;
+  // The sidebar supplies a fresh file object for each open, even when reusing a dirty buffer.
+  // A manual view choice lasts until the next open request.
+  const [previewPreference, setPreviewPreference] = useState({ file, enabled: defaultPreview });
+  if (previewPreference.file !== file) {
+    setPreviewPreference({ file, enabled: defaultPreview });
   }
-  const previewEnabled = previewPreference.fileKey === fileKey ? previewPreference.enabled : defaultPreview;
+  const previewEnabled = previewPreference.enabled;
 
   // The code editor follows the app-wide theme; it has no theme of its own.
   const { isDarkMode } = useTheme();
@@ -127,15 +127,9 @@ export default function CodeEditor({
     [file],
   );
 
-  const isMarkdownFile = useMemo(() => {
-    const extension = file.name.split('.').pop()?.toLowerCase();
-    return extension === 'md' || extension === 'markdown';
-  }, [file.name]);
-
-  const isHtmlPreviewFile = useMemo(() => {
-    const extension = file.name.split('.').pop()?.toLowerCase();
-    return extension === 'html' || extension === 'htm';
-  }, [file.name]);
+  const previewFormat = getDocumentPreviewFormat(file.path);
+  const isMarkdownFile = previewFormat === 'markdown';
+  const isHtmlPreviewFile = previewFormat === 'html';
 
   const htmlPreview = useHtmlPreviewDocument({
     content,
@@ -310,7 +304,7 @@ export default function CodeEditor({
             saving={saving}
             saveSuccess={saveSuccess}
             hasUnsavedChanges={hasUnsavedChanges}
-            onTogglePreview={() => setPreviewPreference({ fileKey, enabled: !previewEnabled })}
+            onTogglePreview={() => setPreviewPreference({ file, enabled: !previewEnabled })}
             onOpenHtmlPreview={htmlPreview.openInNewTab}
             onOpenSettings={() => paletteOps.openSettings('appearance')}
             onDownload={handleDownload}
@@ -344,6 +338,7 @@ export default function CodeEditor({
 
           <div className="flex-1 overflow-hidden">
             <CodeEditorSurface
+              markdownSource={{ filePath: file.path, projectId: fileProjectId, projectPath }}
               content={content}
               onChange={setContent}
               previewEnabled={previewEnabled}

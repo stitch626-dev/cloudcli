@@ -36,7 +36,8 @@ test('a fresh install gets the documented defaults', () => {
     showThinking: true,
     sendByCtrlEnter: false,
     sidebarVisible: true,
-    keepProjectsExpanded: false,
+    showGitIgnoredFiles: true,
+    keepProjectsExpanded: true,
     voiceEnabled: false,
   });
 });

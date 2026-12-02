@@ -193,6 +193,40 @@ test('a failed hydrate keeps the mirrored values instead of snapping back to def
   assert.equal(store.hasHydratedUserPreferences(), false);
 });
 
+test('a temporary HTTP error keeps cached permissions and finishes the initial read', async () => {
+  const store = await loadStore();
+  const { api } = await import('@/shared/api');
+  const mode = { permissionMode: 'bypassPermissions' };
+  store.writeUserPreference('codexPermissions', mode);
+  vi.spyOn(api.user, 'preferences').mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await store.hydrateUserPreferences();
+  assert.deepEqual(store.readUserPreference('codexPermissions', null), mode);
+  assert.equal(store.hasCheckedUserPreferences(), true);
+  assert.equal(store.hasHydratedUserPreferences(), false);
+});
+
+test('a permission edit made during hydration survives the older response and reaches the server', async () => {
+  const store = await loadStore();
+  serverPreferences = { codexPermissions: { permissionMode: 'default' } };
+  const loading = store.hydrateUserPreferences();
+  const mode = { permissionMode: 'bypassPermissions' };
+  store.writeUserPreference('codexPermissions', mode);
+  await loading;
+  assert.deepEqual(store.readUserPreference('codexPermissions', null), mode);
+  await vi.advanceTimersByTimeAsync(500);
+  assert.deepEqual(saved, [{ codexPermissions: mode }]);
+});
+
+test('a preference response arriving after sign-out cannot restore the previous user’s permissions', async () => {
+  const store = await loadStore();
+  serverPreferences = { codexPermissions: { permissionMode: 'bypassPermissions' } };
+  const loading = store.hydrateUserPreferences();
+  store.resetUserPreferences();
+  await loading;
+  assert.equal(store.hasCheckedUserPreferences(), false);
+  assert.equal(store.readUserPreference('codexPermissions', null), null);
+});
+
 test('hydrate cancels a write queued before it, so a second device cannot clobber the server', async () => {
   // The failure this pins, observed end to end: on a device with an empty
   // mirror, ThemeProvider started on the system default and queued

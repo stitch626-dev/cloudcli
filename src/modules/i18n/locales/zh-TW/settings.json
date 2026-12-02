@@ -1,4 +1,13 @@
 {
+  "projectPreview": {
+    "title": "專案預覽",
+    "remote": "遠端瀏覽器",
+    "port": "本機連接埠",
+    "open": "開啟預覽",
+    "opening": "正在開啟…",
+    "refresh": "重新整理預覽",
+    "unavailable": "無法開啟連接埠 {{port}}。請確認本機 HTTP 服務正在執行，並檢查 Cloud CLI 登入狀態。"
+  },
   "title": "設定",
   "tabs": {
     "account": "帳戶",
@@ -208,6 +217,11 @@
       "light": "淺色",
       "dark": "深色",
       "system": "跟隨系統外觀"
+    },
+    "keepProjectsExpanded": {
+      "section": "側邊欄",
+      "label": "保持專案展開",
+      "description": "每個專案都可以單獨展開或收合。重新整理或重新開啟頁面時，此瀏覽器會記住你的選擇。"
     },
     "projectSorting": {
       "label": "專案排序",

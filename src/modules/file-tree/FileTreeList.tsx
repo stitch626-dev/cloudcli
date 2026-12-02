@@ -1,87 +1,17 @@
-import type { DragEvent, ReactNode, RefObject } from 'react';
+import type { ComponentProps } from 'react';
 
-import type { FileTreeNode as FileTreeNodeType } from '@/shared/types';
+import type { FileTreeNode as TreeNode } from '@/shared/types';
 import FileTreeNode from '@/modules/file-tree/FileTreeNode';
 
-type FileTreeListProps = {
-  items: FileTreeNodeType[];
-  expandedDirs: Set<string>;
-  onItemClick: (item: FileTreeNodeType) => void;
-  renderFileIcon: (filename: string) => ReactNode;
-  onRename?: (item: FileTreeNodeType) => void;
-  onDelete?: (item: FileTreeNodeType) => void;
-  onNewFile?: (path: string) => void;
-  onNewFolder?: (path: string) => void;
-  onCopyPath?: (item: FileTreeNodeType) => void;
-  onDownload?: (item: FileTreeNodeType) => void;
-  onUpload?: (path: string) => void;
-  onRefresh?: () => void;
-  // Drag-and-drop upload targeting
-  dropTarget?: string | null;
-  onItemDragOver?: (event: DragEvent<HTMLDivElement>, targetPath: string) => void;
-  // Rename state for inline editing
-  renamingItem?: FileTreeNodeType | null;
-  renameValue?: string;
-  setRenameValue?: (value: string) => void;
-  handleConfirmRename?: () => void;
-  handleCancelRename?: () => void;
-  renameInputRef?: RefObject<HTMLInputElement>;
-  operationLoading?: boolean;
+type FileTreeListProps = Omit<ComponentProps<typeof FileTreeNode>, 'item' | 'level'> & {
+  items: TreeNode[];
 };
 
-/** Rendered by FileTreeBody to lay out the tree rows in the explorer. */
-export default function FileTreeList({
-  items,
-  expandedDirs,
-  onItemClick,
-  renderFileIcon,
-  onRename,
-  onDelete,
-  onNewFile,
-  onNewFolder,
-  onCopyPath,
-  onDownload,
-  onUpload,
-  onRefresh,
-  dropTarget,
-  onItemDragOver,
-  renamingItem,
-  renameValue,
-  setRenameValue,
-  handleConfirmRename,
-  handleCancelRename,
-  renameInputRef,
-  operationLoading,
-}: FileTreeListProps) {
+/** Used by FileTree and FileTreeBody for pinned entries and ordinary explorer rows. */
+export default function FileTreeList({ items, ...rowProps }: FileTreeListProps) {
   return (
     <div>
-      {items.map((item) => (
-        <FileTreeNode
-          key={item.path}
-          item={item}
-          level={0}
-          expandedDirs={expandedDirs}
-          onItemClick={onItemClick}
-          renderFileIcon={renderFileIcon}
-          onRename={onRename}
-          onDelete={onDelete}
-          onNewFile={onNewFile}
-          onNewFolder={onNewFolder}
-          onCopyPath={onCopyPath}
-          onDownload={onDownload}
-          onUpload={onUpload}
-          onRefresh={onRefresh}
-          dropTarget={dropTarget}
-          onItemDragOver={onItemDragOver}
-          renamingItem={renamingItem}
-          renameValue={renameValue}
-          setRenameValue={setRenameValue}
-          handleConfirmRename={handleConfirmRename}
-          handleCancelRename={handleCancelRename}
-          renameInputRef={renameInputRef}
-          operationLoading={operationLoading}
-        />
-      ))}
+      {items.map(item => <FileTreeNode key={item.path} item={item} level={0} {...rowProps} />)}
     </div>
   );
 }

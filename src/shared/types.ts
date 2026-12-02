@@ -992,6 +992,13 @@ export type CodeEditorFile = {
   [key: string]: unknown;
 };
 
+/** Identifies the workspace document whose directory owns relative Markdown image paths. */
+export type MarkdownPreviewSource = {
+  filePath: string;
+  projectId?: string;
+  projectPath?: string;
+};
+
 /** One request to reveal a line in the editor. The code editor builds a new object per opened file so the surface can tell a fresh request apart from a re-render, and jump only once per request. */
 export type CodeEditorGotoTarget = {
   // 1-based, clamped to the document by the editor surface.

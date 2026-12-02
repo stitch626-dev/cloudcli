@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 
+import { ProjectPreview } from '@/modules/browser-use/ProjectPreview';
 import { cn } from '@/shared/utils';
 import { Badge, Button, Input } from '@/shared/ui';
 import { api, readApiJson, ApiRequestError } from '@/shared/api';
@@ -143,7 +144,28 @@ function getStatusDot(status: BrowserUseSession['status']): string {
 const PROMPT_KEYS = ['browserUse.prompt1', 'browserUse.prompt2'];
 
 /** Used by the project-workspace module to render the Browser tab's session list and live preview. */
-export default function BrowserUsePanel({ isVisible, onShowSettings }: BrowserUsePanelProps) {
+export default function BrowserUsePanel(props: BrowserUsePanelProps) {
+  const { t } = useTranslation('settings');
+  // Keep the last choice across workspace tab switches within this browser tab.
+  const [projectMode, setProjectMode] = useState(() => {
+    try { return sessionStorage.getItem('browser-project-preview') === 'true'; } catch { return false; }
+  });
+  function select(project: boolean) {
+    setProjectMode(project);
+    try { sessionStorage.setItem('browser-project-preview', String(project)); } catch { /* Storage may be unavailable. */ }
+  }
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex gap-1 border-b border-border px-3 py-2">
+        <Button size="sm" variant={projectMode ? 'secondary' : 'ghost'} aria-pressed={projectMode} onClick={() => select(true)}>{t('projectPreview.title')}</Button>
+        <Button size="sm" variant={projectMode ? 'ghost' : 'secondary'} aria-pressed={!projectMode} onClick={() => select(false)}>{t('projectPreview.remote')}</Button>
+      </div>
+      {projectMode ? <ProjectPreview /> : <div className="min-h-0 flex-1"><RemoteBrowserPanel {...props} /></div>}
+    </div>
+  );
+}
+
+function RemoteBrowserPanel({ isVisible, onShowSettings }: BrowserUsePanelProps) {
   const { t } = useTranslation('settings');
   const [status, setStatus] = useState<BrowserUseStatus | null>(null);
   const [sessions, setSessions] = useState<BrowserUseSession[]>([]);

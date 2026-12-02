@@ -79,6 +79,10 @@ let preferences: PreferenceRecord = {};
 let pendingServerWrites: PreferenceRecord = {};
 let serverWriteTimer: ReturnType<typeof setTimeout> | null = null;
 let hasHydrated = false;
+// A failed initial read still releases a cold composer to use its local fallback.
+let initialReadSettled = false;
+// Remember edits made after a GET started, even if their PATCH has already flushed.
+let activeRead: { edits: PreferenceRecord } | null = null;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => (
   Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -138,6 +142,7 @@ function flushServerWrites(): void {
 }
 
 function queueServerWrite(updates: PreferenceRecord): void {
+  if (activeRead) Object.assign(activeRead.edits, updates);
   pendingServerWrites = { ...pendingServerWrites, ...updates };
 
   if (serverWriteTimer !== null) {
@@ -278,55 +283,47 @@ function readLegacyCodeEditorSettings(): unknown {
  * settings an existing install already had survive the move.
  */
 export async function hydrateUserPreferences(): Promise<void> {
-  let serverPreferences: PreferenceRecord = {};
-
+  const read = { edits: activeRead?.edits ?? {} };
+  activeRead = read;
   try {
     const response = await api.user.preferences();
-    if (response.ok) {
-      const payload = (await response.json()) as { preferences?: unknown };
-      if (isRecord(payload.preferences)) {
-        serverPreferences = payload.preferences as PreferenceRecord;
-      }
+    if (!response.ok) return;
+    const payload = (await response.json()) as { preferences?: unknown };
+    if (activeRead !== read || !isRecord(payload?.preferences)) return;
+
+    const serverPreferences = payload.preferences as PreferenceRecord;
+    const migrated: PreferenceRecord = {};
+    for (const key of PREFERENCE_KEYS) {
+      if (key in serverPreferences || key in read.edits || key in pendingServerWrites) continue;
+      const legacyValue = key === 'codeEditorSettings'
+        ? readLegacyCodeEditorSettings()
+        : readLegacyPreference(key);
+      if (legacyValue !== undefined) migrated[key] = legacyValue;
     }
+
+    // The server wins over stale startup writes. A user edit made while this
+    // request was in flight is newer than the response and must still be saved.
+    for (const key of Object.keys(serverPreferences) as UserPreferenceKey[]) {
+      if (!(key in read.edits)) delete pendingServerWrites[key];
+    }
+    preferences = { ...serverPreferences, ...migrated, ...pendingServerWrites, ...read.edits };
+    hasHydrated = true;
+    writeMirror();
+    if (Object.keys(migrated).length > 0) queueServerWrite(migrated);
   } catch (error) {
-    // Keep whatever the mirror holds; an offline load must still render the
-    // user's own theme and language rather than snapping back to defaults.
     console.error('Failed to load user preferences:', error);
-    return;
-  }
-
-  const migrated: PreferenceRecord = {};
-  for (const key of PREFERENCE_KEYS) {
-    if (serverPreferences[key] !== undefined) {
-      continue;
-    }
-
-    const legacyValue = key === 'codeEditorSettings'
-      ? readLegacyCodeEditorSettings()
-      : readLegacyPreference(key);
-
-    if (legacyValue !== undefined) {
-      migrated[key] = legacyValue;
+  } finally {
+    if (activeRead === read) {
+      activeRead = null;
+      initialReadSettled = true;
+      notifyListeners();
     }
   }
+}
 
-  // Anything still queued for a key the server just answered for was computed
-  // from pre-hydrate state and is now stale. Letting it flush would push this
-  // device's start-up value over the one that was just fetched — the exact
-  // shape of a preference silently resetting itself on a second device.
-  for (const key of Object.keys(serverPreferences) as UserPreferenceKey[]) {
-    delete pendingServerWrites[key];
-  }
-
-  preferences = { ...serverPreferences, ...migrated };
-  hasHydrated = true;
-  writeMirror();
-
-  if (Object.keys(migrated).length > 0) {
-    queueServerWrite(migrated);
-  }
-
-  notifyListeners();
+/** Lets chat use its built-in fallback once the first account read has finished. */
+export function hasCheckedUserPreferences(): boolean {
+  return initialReadSettled;
 }
 
 /** True once the server's copy has been read at least one time this session. */
@@ -339,6 +336,8 @@ export function hasHydratedUserPreferences(): boolean {
  * this device does not start out looking at the previous user's settings.
  */
 export function resetUserPreferences(): void {
+  activeRead = null;
+  initialReadSettled = false;
   preferences = {};
   pendingServerWrites = {};
   hasHydrated = false;

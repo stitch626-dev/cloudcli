@@ -1,10 +1,10 @@
 import { api } from '@/shared/api';
+import { resolvePreviewAsset } from '@/shared/utils';
 
 const MAX_RESOURCES = 48;
 const MAX_RESOURCE_BYTES = 4 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 16 * 1024 * 1024;
 const RESOURCE_CONCURRENCY = 4;
-const PREVIEW_ORIGIN = 'https://cloudcli-preview.invalid';
 
 // The iframe has an opaque origin. Its document receives only asset bytes,
 // never authenticated URLs, cookies or the parent's authorization token.
@@ -125,19 +125,6 @@ export async function prepareHtmlPreview(
     }
   };
 
-  const resolveAssetPath = (reference: string, ownerPath: string) => {
-    const value = reference.trim();
-    if (!value || value.startsWith('#') || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(value)) return null;
-    // Root-relative website paths refer to the workspace, never CloudCLI's API.
-    if (value.startsWith('/') && !projectPath) return null;
-    const resolved = new URL(value.startsWith('/') ? `${projectPath}${value}` : value, `${PREVIEW_ORIGIN}${ownerPath}`);
-    const path = decodeURIComponent(resolved.pathname);
-    if (projectPath && path !== projectPath && !path.startsWith(`${projectPath.replace(/\/$/, '')}/`)) {
-      throw new Error('Preview resource is outside the project');
-    }
-    return { path, fragment: resolved.hash };
-  };
-
   const rewriteCss = async (css: string, ownerPath: string, depth: number): Promise<string> => {
     // Resolve CSS URLs against the stylesheet, not against the HTML document.
     const references = [...css.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/gi)];
@@ -160,7 +147,7 @@ export async function prepareHtmlPreview(
 
   const assetUrl = async (reference: string, ownerPath: string, depth = 0): Promise<string> => {
     try {
-      const resolved = resolveAssetPath(reference, ownerPath);
+      const resolved = resolvePreviewAsset(reference, ownerPath, projectPath);
       if (!resolved) {
         // Do not let unresolved relative URLs inherit the IDE's authenticated origin.
         return /^(?:https?:|data:|#|\/\/)/i.test(reference.trim()) ? reference : 'data:,';

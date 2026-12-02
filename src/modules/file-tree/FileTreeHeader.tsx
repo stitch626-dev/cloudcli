@@ -10,6 +10,8 @@ import { MAX_FILE_UPLOAD_SIZE_LABEL } from '@/shared/constants';
 type FileTreeHeaderProps = {
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
+  showGitIgnoredFiles: boolean;
+  onShowGitIgnoredFilesChange: (show: boolean) => void;
   // Toolbar actions
   onNewFile?: () => void;
   onNewFolder?: () => void;
@@ -27,6 +29,8 @@ type FileTreeHeaderProps = {
 export default function FileTreeHeader({
   searchQuery,
   onSearchQueryChange,
+  showGitIgnoredFiles,
+  onShowGitIgnoredFilesChange,
   onNewFile,
   onNewFolder,
   onUploadFiles,
@@ -162,6 +166,9 @@ export default function FileTreeHeader({
           placeholder={t('fileTree.filterLoaded', 'Filter loaded files…')}
           value={searchQuery}
           onChange={(event) => onSearchQueryChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing) onSearchQueryChange('');
+          }}
           className="h-8 pl-8 pr-8 text-sm"
         />
         {searchQuery && (
@@ -177,6 +184,15 @@ export default function FileTreeHeader({
           </Button>
         )}
       </div>
+      <label className="flex w-fit cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+        <input
+          type="checkbox"
+          checked={showGitIgnoredFiles}
+          onChange={(event) => onShowGitIgnoredFilesChange(event.target.checked)}
+          className="accent-primary"
+        />
+        {t('fileTree.showGitIgnoredFiles', 'Show Git-ignored items')}
+      </label>
     </div>
   );
 }

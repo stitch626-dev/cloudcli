@@ -216,6 +216,7 @@ const pluginAssetPath = (pluginName: string, assetFile: string) =>
 // import a named method instead of assembling URLs of their own.
 
 export const api = {
+  health: (signal?: AbortSignal) => fetch('/health', { signal, cache: 'no-store' }),
   // Auth endpoints (no token required)
   auth: {
     status: () => fetch('/api/auth/status'),
@@ -327,6 +328,8 @@ export const api = {
   // media call sites fetch a blob through here instead of using a bare `src`.
   readFileBlob: (projectId: string, filePath: string, options: ApiRequestOptions = {}) =>
     get(fileContentPath(projectId, filePath), options),
+  readFileThumbnail: (projectId: string, filePath: string, width: 256 | 960, options: ApiRequestOptions = {}) =>
+    get(`/api/file-tree/projects/${encodeURIComponent(projectId)}/files/thumbnail${query({ path: filePath, width })}`, options),
   saveFile: (projectId: string, filePath: string, content: string) =>
     put(`/api/file-tree/projects/${projectId}/file`, { filePath, content }).then((response) => {
       if (response.ok) window.dispatchEvent(new CustomEvent(FILE_TREE_CHANGED_EVENT, { detail: { projectId, filePath } }));
@@ -338,10 +341,10 @@ export const api = {
       ...(directory !== undefined ? { shallow: true, directory } : {}),
     })}`, options),
   // One bounded snapshot preloads neighboring folders without sequential network round trips.
-  getFileTreeSnapshot: (projectId: string, options: ApiRequestOptions = {}, directory = '', refresh = false) =>
+  getFileTreeSnapshot: (projectId: string, options: ApiRequestOptions = {}, directory = '', refresh = false, respectGitignore = false) =>
     get(`/api/file-tree/projects/${encodeURIComponent(projectId)}/files/snapshot${query({
       directory,
-      respectGitignore: true,
+      respectGitignore,
       refresh,
     })}`, options),
 
@@ -404,6 +407,10 @@ export const api = {
       post('/api/git/delete-branch', { project: projectId, branch, force }),
     fetch: (projectId: string) => post('/api/git/fetch', { project: projectId }),
     pull: (projectId: string) => post('/api/git/pull', { project: projectId }),
+    quickPushTargets: (projectId: string, options: ApiRequestOptions = {}) =>
+      get(`/api/git/quick-push/targets${query({ project: projectId })}`, options),
+    quickPush: (projectId: string, repository: string, targetId: string, message: string) =>
+      post('/api/git/quick-push', { project: projectId, repository, targetId, message }),
     push: (projectId: string) => post('/api/git/push', { project: projectId }),
     publish: (projectId: string, branch: string) =>
       post('/api/git/publish', { project: projectId, branch }),
@@ -644,6 +651,11 @@ export const api = {
           ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         },
       ),
+  },
+
+  projectPreview: {
+    open: (port: number) => post('/api/project-preview/sessions', { port }),
+    close: (id: string) => del(`/api/project-preview/sessions/${encodeURIComponent(id)}`),
   },
 
   browserUse: {

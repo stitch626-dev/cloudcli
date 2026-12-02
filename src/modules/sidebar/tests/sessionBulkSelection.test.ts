@@ -596,22 +596,22 @@ test('an empty selection opens no confirmation', () => {
 });
 
 
-test('project expansion remains an accordion by default', () => {
-  const { result } = renderController();
+test('turning off remembered expansion limits manual toggles to one open project', () => {
+  const { result } = renderController(vi.fn(), { ...IDLE, keepProjectsExpanded: false });
   act(() => result.current.toggleProject('project-1'));
   act(() => result.current.toggleProject('project-2'));
   assert.equal(result.current.isProjectExpanded('project-1'), false);
   assert.equal(result.current.isProjectExpanded('project-2'), true);
 });
 
-test('opt-in multi-open groups survive reloads and toggle independently', () => {
-  const first = renderController(vi.fn(), { ...IDLE, keepProjectsExpanded: true });
+test('by default multiple open projects survive reloads and toggle independently', () => {
+  const first = renderController();
   act(() => first.result.current.toggleProject('project-1'));
   act(() => first.result.current.toggleProject('project-2'));
   assert.equal(first.result.current.isProjectExpanded('project-1'), true);
   assert.equal(first.result.current.isProjectExpanded('project-2'), true);
   first.unmount();
-  const restored = renderController(vi.fn(), { ...IDLE, keepProjectsExpanded: true });
+  const restored = renderController();
   assert.equal(restored.result.current.isProjectExpanded('project-1'), true);
   assert.equal(restored.result.current.isProjectExpanded('project-2'), true);
   act(() => restored.result.current.toggleProject('project-1'));
@@ -621,7 +621,7 @@ test('opt-in multi-open groups survive reloads and toggle independently', () => 
 
 test('hydrating the preference restores groups before writing browser storage', () => {
   localStorage.setItem('cloudcli-expanded-projects', JSON.stringify(['saved-1', 'saved-2']));
-  const controller = renderController();
+  const controller = renderController(vi.fn(), { ...IDLE, keepProjectsExpanded: false });
   controller.rerender({ ...IDLE, keepProjectsExpanded: true });
   assert.equal(controller.result.current.isProjectExpanded('saved-1'), true);
   assert.equal(controller.result.current.isProjectExpanded('saved-2'), true);
@@ -675,7 +675,20 @@ test('a selected project intentionally collapsed before reload stays collapsed',
   assert.equal(controller.result.current.isProjectExpanded('other-project'), true);
   assert.deepEqual(JSON.parse(localStorage.getItem('cloudcli-expanded-projects')!), ['other-project']);
   controller.rerender({ ...IDLE, keepProjectsExpanded: true, selectedProject: { ...PROJECT, projectId: 'new-selection' } });
-  assert.equal(controller.result.current.isProjectExpanded('new-selection'), true);
+  assert.equal(controller.result.current.isProjectExpanded('new-selection'), false);
+  assert.equal(controller.result.current.isProjectExpanded('other-project'), true);
+});
+
+test('selecting an open project while collapsing its row leaves it collapsed', () => {
+  const controller = renderController();
+  act(() => controller.result.current.toggleProject(PROJECT.projectId));
+  act(() => controller.result.current.toggleProject('other-project'));
+  act(() => {
+    controller.result.current.toggleProject(PROJECT.projectId);
+    controller.rerender({ ...IDLE, selectedProject: PROJECT });
+  });
+  assert.equal(controller.result.current.isProjectExpanded(PROJECT.projectId), false);
+  assert.equal(controller.result.current.isProjectExpanded('other-project'), true);
 });
 
 test('an empty saved set also preserves a collapsed selection restored after mount', () => {

@@ -1482,6 +1482,10 @@ export type FileTreeDirectoryEntry = {
  * deletion behavior.
  */
 export type FileTreeStats = {
+  /** Native change timestamps used to distinguish overwritten images when revalidating thumbnails. */
+  mtimeMs?: number;
+  ctimeMs?: number;
+  ino?: number;
   size: number;
   mtime: Date;
   mode: number;
@@ -1497,6 +1501,8 @@ export type FileTreeStats = {
  * cannot inspect, write, rename, or delete developer files.
  */
 export type FileTreeFileSystem = {
+  /** Encodes a single WebP thumbnail from a validated local image path. */
+  renderImageThumbnail(filePath: string, width: number): Promise<Buffer>;
   access(candidatePath: string): Promise<void>;
   stat(candidatePath: string): Promise<FileTreeStats>;
   lstat(candidatePath: string): Promise<FileTreeStats>;
@@ -1614,6 +1620,8 @@ export type FileTreeServices = {
   createWorkspaceFolder(folderPath: string): Promise<{ success: true; path: string }>;
   readTextFile(projectId: string, filePath: string): Promise<{ content: string; path: string }>;
   openFile(projectId: string, filePath: string): Promise<{ contentType: string; stream: Readable }>;
+  /** Reads the requested thumbnail after checking project access and the current file revision. */
+  readThumbnail(projectId: string, filePath: string, width: 256 | 960): Promise<Buffer>;
   saveTextFile(projectId: string, filePath: string, content: string): Promise<{
     success: true;
     path: string;
