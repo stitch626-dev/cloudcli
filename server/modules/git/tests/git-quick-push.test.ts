@@ -87,6 +87,81 @@ async function advanceRemote(temp: string, remote: string, file = 'other-file') 
   return (await git(['rev-parse', 'HEAD'], other)).stdout.trim();
 }
 
+const http408 = Object.assign(new Error('git push failed'), {
+  stderr: 'error: RPC failed; HTTP 408 curl 22 The requested URL returned error: 408\n' +
+    'send-pack: unexpected disconnect while reading sideband packet\nfatal: the remote end hung up unexpectedly',
+});
+
+test('recovers from HTTP 408 after merging the remote changes in the same click', async t => {
+  const { cwd, remote, temp, push, project, repository, target } = await fixture(t);
+  await writeFile(path.join(cwd, 'base'), 'base');
+  await push();
+  const upstream = await advanceRemote(temp, remote);
+  await writeFile(path.join(cwd, 'edit'), 'local work');
+  let pushes = 0;
+  const result = await quickPush(project, repository, target.id, 'my commit', async (args, dir) => {
+    if (args.includes('push') && ++pushes === 2) throw http408;
+    return git(args, dir);
+  });
+  assert.deepEqual(result, { committed: true, upToDate: false, synced: true });
+  assert.equal(pushes, 3);
+  assert.equal((await git(['rev-parse', 'main'], remote)).stdout, (await git(['rev-parse', 'HEAD'], cwd)).stdout);
+  assert.equal((await git(['rev-parse', 'main^2'], remote)).stdout.trim(), upstream);
+  assert.equal((await git(['rev-list', '--count', 'main'], remote)).stdout.trim(), '4');
+});
+
+test('a lost acknowledgement retries the accepted commit and leaves newer local work for the next click', async t => {
+  const { cwd, remote, project, repository, target } = await fixture(t);
+  await writeFile(path.join(cwd, 'file'), 'original');
+  let pushes = 0;
+  const result = await quickPush(project, repository, target.id, 'original', async (args, dir) => {
+    const output = await git(args, dir);
+    if (args.includes('push') && ++pushes === 1) {
+      await writeFile(path.join(cwd, 'file'), 'another edit');
+      await git(['commit', '-am', 'concurrent commit'], cwd);
+      throw http408;
+    }
+    return output;
+  });
+  assert.deepEqual(result, { committed: true, upToDate: true });
+  assert.equal(pushes, 2);
+  assert.equal((await git(['rev-parse', 'main'], remote)).stdout, (await git(['rev-parse', 'HEAD^'], cwd)).stdout);
+  assert.equal((await git(['rev-list', '--count', 'HEAD'], cwd)).stdout.trim(), '2');
+});
+
+test('retries a persistent 408 once and immediately reports authentication failures', async t => {
+  const { cwd, project, repository, target } = await fixture(t);
+  await writeFile(path.join(cwd, 'file'), 'original');
+  for (const [status, attempts] of [[408, 2], [403, 1]]) {
+    const stderr = `fatal: unable to access 'https://git.example/repo/': The requested URL returned error: ${status}`;
+    let pushes = 0;
+    await assert.rejects(quickPush(project, repository, target.id, '', async (args, dir) => {
+      if (args.includes('push')) {
+        pushes++;
+        throw Object.assign(new Error('push failed'), { stderr });
+      }
+      return git(args, dir);
+    }), { code: status === 408 ? 'COMMITTED_PUSH_FAILED' : 'PUSH_FAILED', message: stderr });
+    assert.equal(pushes, attempts);
+  }
+  assert.equal((await git(['rev-list', '--count', 'HEAD'], cwd)).stdout.trim(), '1');
+});
+
+test('rejects a destination changed during a timed-out push', async t => {
+  const { cwd, project, remote, repository, target } = await fixture(t);
+  await writeFile(path.join(cwd, 'file'), 'original');
+  let pushes = 0;
+  await assert.rejects(quickPush(project, repository, target.id, '', async (args, dir) => {
+    if (args.includes('push')) {
+      pushes++;
+      await git(['remote', 'set-url', '--push', 'gitlab', remote + '-changed'], cwd);
+      throw http408;
+    }
+    return git(args, dir);
+  }), { code: 'STALE_TARGET' });
+  assert.equal(pushes, 1);
+});
+
 test('automatically integrates disjoint remote changes and pushes the original local commit', async t => {
   const { cwd, remote, temp, push } = await fixture(t);
   await writeFile(path.join(cwd, 'file'), 'base');

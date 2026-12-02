@@ -90,9 +90,16 @@ export async function listQuickPushTargets(projectPath: string, git: GitCommandR
 }
 
 function remoteMoved(error: unknown) {
-  // Only Git's per-ref status signals divergence. Hooks, permissions and transport errors are not retryable here.
+  // Only Git's per-ref status signals divergence.
   const { stdout } = error as { stdout?: string };
   return /^!\t[^\n\t]+\t\[rejected\] \((?:non-fast-forward|fetch first)\)\r?$/m.test(stdout ?? '');
+}
+
+function httpPushTimedOut(error: unknown) {
+  const { stderr = '', stdout = '' } = error as { stderr?: string; stdout?: string };
+  if (/^!\t/m.test(stdout)) return false;
+  return /^error: RPC failed; HTTP 408\b/m.test(stderr) ||
+    /^fatal: unable to access '[^\r\n]+': The requested URL returned error: 408\s*$/m.test(stderr);
 }
 
 async function ensureGitIdle(cwd: string, git: GitCommandRunner) {
@@ -144,11 +151,30 @@ export async function quickPush(projectPath: string, repository: string, targetI
 
     const { remote, branch, remoteBranch } = target;
     const remoteRef = `refs/heads/${remoteBranch}`;
-    const push = () => run('-c', `remote.${remote}.mirror=false`, 'push', '--porcelain', '--no-force',
-      '--no-follow-tags', '--recurse-submodules=no', '--', remote, `refs/heads/${branch}:${remoteRef}`);
+    const ensureSameTarget = async () => {
+      const currentTargets = await inspectRepository(cwd, repository, git);
+      if (!currentTargets.some(candidate => candidate.id === targetId)) {
+        throw failure('The branch or remote changed during synchronization.', 'STALE_TARGET');
+      }
+    };
+    const send = (source: string) => run('-c', `remote.${remote}.mirror=false`, 'push', '--porcelain', '--no-force',
+      '--no-follow-tags', '--recurse-submodules=no', '--', remote, `${source}:${remoteRef}`);
+    let retriedTimeout = false;
+    const push = async (expectedHead: string) => {
+      try {
+        return await send(`refs/heads/${branch}`);
+      } catch (error) {
+        if (retriedTimeout || !httpPushTimedOut(error)) throw error;
+        retriedTimeout = true;
+        await ensureSameTarget();
+        // The remote may already have accepted the commit. Replay that exact object once,
+        // even if another process has since added commits to the local branch.
+        return send(expectedHead);
+      }
+    };
     try {
       try {
-        const { stdout } = await push();
+        const { stdout } = await push(head);
         return { committed, upToDate: /^=\t/m.test(stdout) };
       } catch (error) {
         if (!remoteMoved(error)) throw error;
@@ -161,10 +187,7 @@ export async function quickPush(projectPath: string, repository: string, targetI
       try {
         await run('fetch', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', '--',
           pushUrl, `${remoteRef}:${incoming}`);
-        const currentTargets = await inspectRepository(cwd, repository, git);
-        if (!currentTargets.some(candidate => candidate.id === targetId)) {
-          throw failure('The branch or remote changed during synchronization.', 'STALE_TARGET');
-        }
+        await ensureSameTarget();
         await ensureGitIdle(cwd, git);
         if ((await run('rev-parse', 'HEAD')).stdout.trim() !== head ||
             (await run('status', '--porcelain', '--untracked-files=all')).stdout) {
@@ -186,7 +209,8 @@ export async function quickPush(projectPath: string, repository: string, targetI
         await run('update-ref', '-d', incoming);
       }
       try {
-        const { stdout } = await push();
+        const mergedHead = (await run('rev-parse', 'HEAD')).stdout.trim();
+        const { stdout } = await push(mergedHead);
         return { committed, upToDate: /^=\t/m.test(stdout), synced: true };
       } catch (error) {
         if (remoteMoved(error)) throw failure('The remote advanced again during synchronization. Retry to include the newest commits.', 'SYNC_REMOTE_MOVED');
