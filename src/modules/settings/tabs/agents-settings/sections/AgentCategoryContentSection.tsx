@@ -1,6 +1,7 @@
 import type { AgentCategory, AgentContextByProvider, AgentProvider, AgentSettingsProject, ClaudePermissionsState, CodexPermissionMode, CursorPermissionsState, McpProject, SkillsProject } from '@/shared/types';
 import { McpServers } from '@/modules/mcp';
 import { ProviderSkills } from '@/modules/skills';
+import AntigravityPermissions from '@/modules/settings/tabs/agents-settings/sections/content/AntigravityPermissions';
 import AccountContent from '@/modules/settings/tabs/agents-settings/sections/content/AccountContent';
 import PermissionsContent from '@/modules/settings/tabs/agents-settings/sections/content/PermissionsContent';
 
@@ -84,7 +85,9 @@ export default function AgentCategoryContentSection({
         />
       )}
 
-      {selectedCategory === 'mcp' && (
+      {selectedCategory === 'permissions' && selectedAgent === 'antigravity' && <AntigravityPermissions />}
+
+      {selectedCategory === 'mcp' && selectedAgent !== 'antigravity' && (
         // AgentSettingsProject.name is populated from the DB projectId by
         // normalizeProjectForSettings, so we can map it straight through.
         <McpServers
@@ -98,7 +101,7 @@ export default function AgentCategoryContentSection({
         />
       )}
 
-      {selectedCategory === 'skills' && selectedAgent !== 'opencode' && (
+      {selectedCategory === 'skills' && selectedAgent !== 'opencode' && selectedAgent !== 'antigravity' && (
         <ProviderSkills
           selectedProvider={selectedAgent}
           currentProjects={projects.map<SkillsProject>((project) => ({

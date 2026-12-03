@@ -55,6 +55,15 @@ const agentConfig: Record<AgentProvider, AgentVisualConfig> = {
     subtextClass: 'text-zinc-700 dark:text-zinc-300',
     buttonClass: 'bg-zinc-900 hover:bg-zinc-800 active:bg-zinc-950 dark:bg-zinc-700 dark:hover:bg-zinc-600',
   },
+  antigravity: {
+    name: 'Antigravity',
+    description: 'Antigravity CLI assistant',
+    bgClass: 'bg-emerald-50 dark:bg-emerald-900/20',
+    borderClass: 'border-emerald-200 dark:border-emerald-800',
+    textClass: 'text-emerald-900 dark:text-emerald-100',
+    subtextClass: 'text-emerald-700 dark:text-emerald-300',
+    buttonClass: 'bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900',
+  },
 };
 
 type SubscriptionOverrideNoticeProps = {
@@ -99,6 +108,7 @@ function SubscriptionOverrideNotice({ override }: SubscriptionOverrideNoticeProp
 export default function AccountContent({ agent, authStatus, onLogin }: AccountContentProps) {
   const { t } = useTranslation('settings');
   const config = agentConfig[agent];
+  const needsVerification = agent === 'antigravity' && authStatus.verificationRequired === true;
 
   return (
     <div className="space-y-6">
@@ -124,6 +134,8 @@ export default function AccountContent({ agent, authStatus, onLogin }: AccountCo
               <div className={`text-sm ${config.subtextClass}`}>
                 {authStatus.loading ? (
                   t('agents.authStatus.checkingAuth')
+                ) : needsVerification ? (
+                  t('agents.googleVerification.description')
                 ) : authStatus.authenticated ? (
                   t('agents.authStatus.loggedInAs', {
                     email: authStatus.email || t('agents.authStatus.authenticatedUser'),
@@ -138,6 +150,8 @@ export default function AccountContent({ agent, authStatus, onLogin }: AccountCo
                 <Badge variant="secondary" className="bg-muted">
                   {t('agents.authStatus.checking')}
                 </Badge>
+              ) : needsVerification ? (
+                <Badge variant="secondary">{t('agents.googleVerification.status')}</Badge>
               ) : authStatus.authenticated ? (
                 <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
                   {t('agents.authStatus.connected')}
@@ -149,6 +163,17 @@ export default function AccountContent({ agent, authStatus, onLogin }: AccountCo
               )}
             </div>
           </div>
+
+          {!authStatus.loading && needsVerification && authStatus.verificationUrl && (
+            <a
+              className="inline-block text-sm font-medium text-primary underline"
+              href={authStatus.verificationUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t('agents.googleVerification.action')}
+            </a>
+          )}
 
           {!authStatus.loading && authStatus.subscriptionOverride && (
             <SubscriptionOverrideNotice override={authStatus.subscriptionOverride} />
@@ -186,7 +211,7 @@ export default function AccountContent({ agent, authStatus, onLogin }: AccountCo
             </div>
           )}
 
-          {authStatus.error && (
+          {authStatus.error && !needsVerification && (
             <div className="border-t border-border/50 pt-4">
               <div className="text-sm text-red-600 dark:text-red-400">
                 {t('agents.error', { error: authStatus.error })}

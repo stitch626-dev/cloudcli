@@ -18,7 +18,8 @@
     "claude": "Claude",
     "cursor": "Cursor",
     "codex": "Codex",
-    "opencode": "OpenCode"
+    "opencode": "OpenCode",
+    "antigravity": "Antigravity"
   },
   "tools": {
     "settings": "Tool Settings",
@@ -92,7 +93,11 @@
     "needsInput": "{{agent}} needs your input",
     "dismiss": "Dismiss",
     "alwaysAllow": "Always allow",
-    "alwaysAllowCovers": "Always allow covers"
+    "alwaysAllowCovers": "Always allow covers",
+    "permissionRequired": "Tool permission required",
+    "viewToolInput": "View tool input",
+    "deny": "Deny",
+    "allowOnce": "Allow once"
   },
   "mcpElicitation": {
     "asks": "{{server}} asks for your input",
@@ -227,7 +232,8 @@
       "cursor": "Ready to use Cursor with {{model}}. Start typing your message below.",
       "codex": "Ready to use Codex with {{model}}. Start typing your message below.",
       "opencode": "Ready to use OpenCode with {{model}}. Start typing your message below.",
-      "default": "Select a provider above to begin"
+      "default": "Select a provider above to begin",
+      "antigravity": "Chat with Antigravity using {{model}}."
     },
     "pressToSearch": "Press <kbd>{{shortcut}}</kbd> to search sessions, files, and commits",
     "chooseModel": "Choose a model",
@@ -238,7 +244,10 @@
     "manageModels": "Manage models",
     "noModelsFound": "No models found.",
     "loadingModels": "Loading models…",
-    "clickToChange": "Click to change model"
+    "clickToChange": "Click to change model",
+    "noAntigravityModels": "No models available. Check your Antigravity sign-in under Settings → Agents, then reload.",
+    "showHiddenModels": "Show {{count}} hidden models",
+    "antigravityModelUnavailable": "Your account no longer has access to the selected model. Choose another model."
   },
   "session": {
     "continue": {
@@ -466,7 +475,9 @@
     "tokensLabel_one": "token",
     "tokensLabel_other": "tokens",
     "escClosesModal": "Esc closes the modal.",
-    "close": "Close"
+    "close": "Close",
+    "antigravityTextOnly": "Antigravity supports text messages. Remove the attachments to send.",
+    "antigravityAccountVerification": "Google requires account verification before Gemini can reply. Open Settings → Agents → Antigravity → Account → Verify Google account. After verification, retry your message in this conversation."
   },
   "modelLibrary": {
     "effortLevels": "Reasoning levels",
@@ -475,6 +486,9 @@
     "customModelsOnly": "Use only my models",
     "customModelsOnlyHint": "Hide the built-in {{provider}} models from every model picker and make your first model the default. Built-in models stay listed until you add a model.",
     "builtInModelsHidden": "Hidden from model pickers while “Use only my models” is on.",
-    "customModelsOnlyFailed": "Unable to change this setting."
+    "customModelsOnlyFailed": "Unable to change this setting.",
+    "accountModels": "Models available to your Google account",
+    "backToModels": "Back to models",
+    "title": "Model library"
   }
 }

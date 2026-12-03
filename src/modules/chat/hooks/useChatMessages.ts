@@ -7,7 +7,7 @@ import type { ChatMessage, LiveTaskStatus, NormalizedMessage, SubagentActivity }
 import { formatUsageLimitText } from '@/modules/chat/utils/chatFormatting';
 
 function formatToolResultContent(content: unknown): string {
-  const text = typeof content === 'string' ? content : JSON.stringify(content);
+  const text = typeof content === 'string' ? content : JSON.stringify(content) ?? '';
   const toolUseErrorMatch = /^<tool_use_error>([\s\S]*)<\/tool_use_error>$/.exec(text.trim());
   return toolUseErrorMatch ? toolUseErrorMatch[1] : text;
 }
@@ -238,7 +238,7 @@ export function normalizedToChatMessages(messages: NormalizedMessage[]): ChatMes
   // stream in stamped with `parentToolUseId`; rendered top-level they read as
   // the session's own tool calls, only to jump inside the container on the
   // next history load, which ships the same timeline as `subagentTools`.
-  const toolResultMap = new Map<string, NormalizedMessage>();
+  const toolResultMap = new Map<string, NonNullable<ToolResultSource>>();
   const toolUseIds = new Set<string>();
   const liveSubagentActivity = new Map<string, SubagentActivity[]>();
   const liveSubagentToolsById = new Map<string, SubagentActivity>();
@@ -320,7 +320,8 @@ export function normalizedToChatMessages(messages: NormalizedMessage[]): ChatMes
     }
 
     if (msg.kind === 'tool_result' && msg.toolId) {
-      toolResultMap.set(msg.toolId, msg);
+      // Some saved provider results carry the output in toolResult instead of content.
+      toolResultMap.set(msg.toolId, msg.content === undefined && msg.toolResult ? msg.toolResult : msg);
       // A launch acknowledgement names its task, so an `updated` event for a
       // task launched before this page loaded — which carries no tool-use id
       // and follows no `started` event here — still finds its call.
@@ -511,6 +512,8 @@ export function normalizedToChatMessages(messages: NormalizedMessage[]): ChatMes
       case 'error':
         converted.push({
           type: 'error',
+          errorCode: msg.context && typeof msg.context === 'object' && 'code' in msg.context && typeof msg.context.code === 'string'
+            ? msg.context.code : undefined,
           content: msg.content || 'Unknown error',
           timestamp: msg.timestamp,
           ...sharedMetadata,

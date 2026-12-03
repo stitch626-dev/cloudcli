@@ -203,3 +203,15 @@ test('the composer offers exactly the declared levels for a selected custom mode
   assert.equal(result.current.currentProviderModel, 'my-custom-model');
   assert.deepEqual(result.current.currentProviderEffortOptions, [{ value: 'low' }, { value: 'high' }]);
 });
+
+test('Antigravity lists the signed-in account catalog read-only', () => {
+  const models = {
+    OPTIONS: [{ value: 'gemini-account-only', label: 'Gemini account model' }],
+    DEFAULT: 'gemini-account-only',
+  };
+  const { actions } = createActions();
+  render(<ModelLibraryPanel initialProvider="antigravity" providerModelCatalog={{ antigravity: models }} actions={actions} />);
+  assert.ok(screen.getByText('Gemini account model'));
+  assert.equal(screen.queryByLabelText('Model ID'), null);
+  assert.equal(screen.queryByRole('checkbox'), null);
+});

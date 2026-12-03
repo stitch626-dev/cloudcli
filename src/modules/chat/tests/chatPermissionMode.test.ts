@@ -43,9 +43,9 @@ test('a cold composer waits for the account and follows its selected provider an
   expect(result.current.permissionMode).toBe('acceptEdits');
 });
 
-test('a draft override survives reload and belongs only to the session created from that draft', async () => {
-  writeUserPreference('selectedProvider', 'codex');
-  writeUserPreference('codexPermissions', { permissionMode: 'bypassPermissions' });
+test.each(['codex', 'antigravity'] as const)('a %s draft override survives reload and belongs only to the session created from that draft', async (provider) => {
+  writeUserPreference('selectedProvider', provider);
+  writeUserPreference(`${provider}Permissions`, { permissionMode: 'bypassPermissions' });
   const draft = openChat();
   await act(async () => draft.result.current.selectPermissionMode('default'));
   draft.unmount();
@@ -53,11 +53,11 @@ test('a draft override survives reload and belongs only to the session created f
   expect(result.current.permissionMode).toBe('default');
   rerender({ projectId: 'two', selectedSession: null });
   expect(result.current.permissionMode).toBe('bypassPermissions');
-  rerender({ projectId: 'one', selectedSession: { id: 'another', provider: 'codex' } });
+  rerender({ projectId: 'one', selectedSession: { id: 'another', provider } });
   expect(result.current.permissionMode).toBe('bypassPermissions');
   rerender({ projectId: 'one', selectedSession: null });
   act(() => result.current.bindDraftPermissionMode('created'));
-  rerender({ projectId: 'one', selectedSession: { id: 'created', provider: 'codex' } });
+  rerender({ projectId: 'one', selectedSession: { id: 'created', provider } });
   expect(result.current.permissionMode).toBe('default');
   rerender({ projectId: 'one', selectedSession: null });
   expect(result.current.permissionMode).toBe('bypassPermissions');

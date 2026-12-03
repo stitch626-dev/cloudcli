@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 
+import { LLM_PROVIDER_LABELS } from '@/shared/constants';
 import { Badge, Button, Dialog, DialogContent, DialogTitle, Input } from '@/shared/ui';
 import type {
   LLMProvider,
@@ -52,13 +53,6 @@ type CommandEntry = {
   namespace?: string;
 };
 
-const PROVIDER_LABELS: Record<string, string> = {
-  claude: 'Claude',
-  cursor: 'Cursor',
-  codex: 'Codex',
-  opencode: 'OpenCode',
-};
-
 const FALLBACK_COMMANDS: CommandEntry[] = [
   { name: '/models', descriptionKey: 'chat:misc.fallbackCommands.models' },
   { name: '/cost', descriptionKey: 'chat:misc.fallbackCommands.cost' },
@@ -73,7 +67,7 @@ const getProviderLabel = (provider: string | undefined, fallback = 'Unknown') =>
     return fallback;
   }
 
-  return PROVIDER_LABELS[provider] || provider;
+  return LLM_PROVIDER_LABELS[provider as LLMProvider] || provider;
 };
 
 const formatNumber = (value: number) => {

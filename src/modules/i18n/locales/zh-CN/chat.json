@@ -18,7 +18,8 @@
     "claude": "Claude",
     "cursor": "Cursor",
     "codex": "Codex",
-    "opencode": "OpenCode"
+    "opencode": "OpenCode",
+    "antigravity": "Antigravity"
   },
   "tools": {
     "settings": "工具设置",
@@ -79,7 +80,11 @@
     "needsInput": "{{agent}} 需要你的输入",
     "dismiss": "拒绝",
     "alwaysAllow": "始终允许",
-    "alwaysAllowCovers": "“始终允许”适用于"
+    "alwaysAllowCovers": "“始终允许”适用于",
+    "permissionRequired": "需要工具权限",
+    "viewToolInput": "查看工具参数",
+    "deny": "拒绝",
+    "allowOnce": "允许一次"
   },
   "permissions": {
     "grant": "授予 {{tool}} 权限",
@@ -169,10 +174,22 @@
       "cursor": "准备好使用带有 {{model}} 的 Cursor。请在下方开始输入您的消息。",
       "codex": "准备好使用带有 {{model}} 的 Codex。请在下方开始输入您的消息。",
       "opencode": "准备好使用带有 {{model}} 的 OpenCode。请在下方开始输入您的消息。",
-      "default": "请在上方选择一个提供者以开始"
+      "default": "请在上方选择一个提供者以开始",
+      "antigravity": "已选择 Antigravity 的 {{model}}。可在下方发送消息。"
     },
     "pressToSearch": "按 <kbd>{{shortcut}}</kbd> 搜索会话、文件和提交",
-    "chooseModelDescriptionCustomOnly": "{{providers, list}} 仅列出您的模型"
+    "chooseModelDescriptionCustomOnly": "{{providers, list}} 仅列出您的模型",
+    "noAntigravityModels": "未获取到可用模型。请在设置 → 智能体中检查 Antigravity 登录状态，随后刷新网页。",
+    "chooseModel": "选择模型",
+    "chooseModelDescription": "按提供方查看可用模型",
+    "addModel": "添加模型",
+    "searchModels": "搜索模型…",
+    "manageModels": "管理模型",
+    "noModelsFound": "没有找到匹配的模型。",
+    "loadingModels": "正在读取模型…",
+    "clickToChange": "点击更换模型",
+    "showHiddenModels": "已折叠 {{count}} 个模型，点击展开",
+    "antigravityModelUnavailable": "当前账号已无法使用先前选择的模型，请重新选择。"
   },
   "session": {
     "continue": {
@@ -313,6 +330,13 @@
     "customModelsOnly": "仅使用我的模型",
     "customModelsOnlyHint": "在所有模型选择器中隐藏 {{provider}} 的内置模型，并将您的第一个模型设为默认模型。在您添加模型之前，内置模型仍会显示。",
     "builtInModelsHidden": "开启“仅使用我的模型”时，这些模型不会出现在模型选择器中。",
-    "customModelsOnlyFailed": "无法更改此设置。"
+    "customModelsOnlyFailed": "无法更改此设置。",
+    "accountModels": "当前 Google 账号可用的模型",
+    "backToModels": "返回模型选择",
+    "title": "模型库"
+  },
+  "misc": {
+    "antigravityTextOnly": "Antigravity 当前支持文本消息。请移除附件后发送。",
+    "antigravityAccountVerification": "Google 要求先验证账号才能继续使用 Gemini。请打开「设置 → 智能体 → Antigravity → 账户 → 验证 Google 账号」。完成验证后，回到本会话重新发送消息。"
   }
 }

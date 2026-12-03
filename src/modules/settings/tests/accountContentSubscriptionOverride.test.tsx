@@ -94,3 +94,15 @@ describe('AccountContent subscription override notice', () => {
     expect(screen.queryByTestId(NOTICE)).toBeNull();
   });
 });
+
+it('shows the Google verification action when Antigravity is signed in but cannot run a model', () => {
+  const verificationUrl = 'https://accounts.google.com/v3/signin/continue?test=1';
+  render(<AccountContent
+    agent="antigravity"
+    authStatus={apiKeyStatus({ method: 'agy', email: null, verificationRequired: true, verificationUrl })}
+    onLogin={() => {}}
+  />);
+  expect(screen.getByText('Verification required')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Verify Google account' }).getAttribute('href')).toBe(verificationUrl);
+  expect(screen.queryByText('Connected', { exact: true })).toBeNull();
+});

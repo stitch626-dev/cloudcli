@@ -27,7 +27,7 @@ vi.mock('@/shared/api', () => ({
       savePreferences: () => okJson({ success: true, preferences: {} }),
     },
     providers: {
-      models: () => okJson({ success: true, data: null }),
+      models: vi.fn(() => okJson({ success: true, data: null })),
       capabilities: () => okJson({ success: true, data: null }),
       sessionActiveModel: () => okJson({ success: true, data: null }),
       setSessionActiveModel: () => okJson({ success: true, data: null }),
@@ -145,4 +145,26 @@ test('the active provider’s model is what currentProviderModel reports', async
     assert.equal(result.current.provider, 'cursor');
   });
   assert.equal(result.current.currentProviderModel, 'cursor-active');
+});
+
+test('an expired Antigravity selection is preserved until the user chooses an available model', async () => {
+  const { api } = await import('@/shared/api');
+  const { writeSelectedProvider } = await import('@/shared/selectedProvider');
+  writeSelectedProvider('antigravity');
+  localStorage.setItem('antigravity-model', 'model-from-previous-account');
+  vi.mocked(api.providers.models).mockImplementation(async (provider) => Response.json({
+    success: true,
+    data: provider === 'antigravity' ? { models: {
+      OPTIONS: [{ value: 'current-account-model', label: 'Gemini' }],
+      DEFAULT: 'current-account-model',
+    } } : null,
+  }));
+  const { result } = await renderProviderState();
+  await waitFor(() => assert.equal(result.current.antigravityModelNotice, 'providerSelection.antigravityModelUnavailable'));
+  assert.equal(result.current.currentProviderModel, '');
+  assert.equal(await result.current.resolveAntigravityDraftModel(), '');
+  assert.equal(localStorage.getItem('antigravity-model'), 'model-from-previous-account');
+  act(() => result.current.setStoredProviderModel('antigravity', 'current-account-model'));
+  assert.equal(result.current.currentProviderModel, 'current-account-model');
+  assert.equal(result.current.antigravityModelNotice, null);
 });

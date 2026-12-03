@@ -21,7 +21,7 @@ function readAccountMode(provider: LLMProvider): unknown {
   const settings = readUserPreference<{ permissionMode?: unknown; skipPermissions?: unknown }>(
     PROVIDER_PERMISSION_PREFERENCE_KEYS[provider], {},
   );
-  if (provider === 'codex') return settings.permissionMode;
+  if (provider === 'codex' || provider === 'antigravity') return settings.permissionMode;
   if ((provider === 'claude' || provider === 'cursor') && typeof settings.skipPermissions === 'boolean') {
     return settings.skipPermissions ? 'bypassPermissions' : 'default';
   }

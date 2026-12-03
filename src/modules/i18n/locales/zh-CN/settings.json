@@ -448,6 +448,9 @@
       },
       "opencode": {
         "description": "OpenCode CLI 助手"
+      },
+      "antigravity": {
+        "description": "使用本机 Antigravity CLI 和 Google 账号连接 Gemini。"
       }
     },
     "connectionStatus": "连接状态",
@@ -490,7 +493,12 @@
       "button": "登录",
       "reLoginButton": "重新登录"
     },
-    "error": "错误：{{error}}"
+    "error": "错误：{{error}}",
+    "googleVerification": {
+      "status": "待验证",
+      "description": "已登录。请在 Google 完成账号验证，随后刷新本页。",
+      "action": "验证 Google 账号"
+    }
   },
   "permissions": {
     "title": "权限设置",
@@ -585,6 +593,13 @@
     },
     "actions": {
       "add": "添加"
+    },
+    "antigravity": {
+      "accountDefault": "账号默认权限",
+      "default": "在网页上审批 CLI 请求的操作。",
+      "acceptEdits": "自动接受文件编辑，其他需要授权的操作仍会询问。",
+      "plan": "先制定计划，再决定是否执行。",
+      "bypassPermissions": "自动批准工具请求。"
     }
   },
   "mcpServers": {

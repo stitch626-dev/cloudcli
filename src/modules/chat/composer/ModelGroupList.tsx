@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 
 import type { LLMProvider, ProviderModelOption } from "@/shared/types";
@@ -15,6 +16,8 @@ export type ModelGroup = {
   provider: LLMProvider;
   name: string;
   models: ProviderModelOption[];
+  /** Guidance when this provider has no selectable models for the current account. */
+  emptyLabel?: string;
 };
 
 type ModelGroupListProps = {
@@ -49,6 +52,7 @@ export default function ModelGroupList({
   onSelect,
   loadingLabel,
 }: ModelGroupListProps) {
+  const { t } = useTranslation("chat");
   const [collapsedKeys, setCollapsedKeys] = useState<string[]>(readCollapsed);
   const collapsed = useMemo(() => new Set(collapsedKeys), [collapsedKeys]);
 
@@ -102,9 +106,9 @@ export default function ModelGroupList({
               </button>
             }
           >
-            {group.models.length === 0 && loading ? (
+            {group.models.length === 0 && (loading || group.emptyLabel) ? (
               <CommandItem disabled className="ml-4 border-l border-border/40 pl-4 text-muted-foreground">
-                {loadingLabel}
+                {loading ? loadingLabel : group.emptyLabel}
               </CommandItem>
             ) : null}
 
@@ -119,7 +123,7 @@ export default function ModelGroupList({
                 onSelect={() => toggle(group.key)}
                 className="ml-4 border-l border-border/40 pl-4 text-[11px] text-muted-foreground"
               >
-                {group.models.length} hidden — click to show
+                {t("providerSelection.showHiddenModels", { count: group.models.length, defaultValue: "{{count}} hidden — click to show" })}
               </CommandItem>
             ) : null}
 
@@ -129,7 +133,7 @@ export default function ModelGroupList({
               return (
                 <CommandItem
                   key={`${group.key}-${model.value}`}
-                  value={`${group.name} ${model.label} ${model.description || ""}`}
+                  value={`${group.name} ${model.label} ${model.value} ${model.description || ""}`}
                   onSelect={() => onSelect(group.provider, model.value)}
                   className="ml-4 border-l border-border/40 pl-4"
                 >

@@ -271,3 +271,14 @@ test('an updated event finds a call launched before this page loaded through its
   const [row] = normalizedToChatMessages([workflowCall, launchAck, killed]);
   assert.equal(row?.taskStatus?.status, 'stopped');
 });
+
+test('a denied or empty tool result keeps the conversation renderable', () => {
+  const tool = message('tool', { kind: 'tool_use', toolName: 'run_command', toolId: 'cmd' });
+  const result = message('result', { kind: 'tool_result', toolId: 'cmd', content: undefined });
+  assert.equal(normalizedToChatMessages([tool, result])[0]?.toolResult?.content, '');
+
+  const denied = { ...result, toolResult: { content: 'Permission denied', isError: true } };
+  const [row] = normalizedToChatMessages([tool, denied]);
+  assert.equal(row?.toolResult?.isError, true);
+  assert.equal(row?.toolResult?.content, 'Permission denied');
+});

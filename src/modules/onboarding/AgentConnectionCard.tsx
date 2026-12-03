@@ -25,11 +25,14 @@ export default function AgentConnectionCard({
   onLogin,
 }: AgentConnectionCardProps) {
   const { t } = useTranslation('auth');
-  const containerClassName = status.authenticated ? connectedClassName : 'border-border bg-card';
+  const available = status.authenticated && !status.verificationRequired;
+  const containerClassName = available ? connectedClassName : 'border-border bg-card';
 
   const statusText = status.loading
     ? t('onboarding.checking')
-    : status.authenticated
+    : status.verificationRequired
+      ? t('settings:agents.googleVerification.status')
+      : status.authenticated
       ? status.email || t('onboarding.connected')
       : status.error || t('onboarding.notConnected');
 
@@ -44,12 +47,17 @@ export default function AgentConnectionCard({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
               {title}
-              {status.authenticated && <Check className="h-3.5 w-3.5 flex-shrink-0 text-emerald-500" />}
+              {available && <Check className="h-3.5 w-3.5 flex-shrink-0 text-emerald-500" />}
             </div>
             <div className="truncate text-xs text-muted-foreground" title={statusText}>{statusText}</div>
           </div>
         </div>
 
+        {status.verificationRequired && status.verificationUrl && !status.loading && (
+          <a href={status.verificationUrl} target="_blank" rel="noopener noreferrer" className="text-sm font-medium underline">
+            {t('settings:agents.googleVerification.action')}
+          </a>
+        )}
         {!status.authenticated && !status.loading && (
           <button
             onClick={onLogin}

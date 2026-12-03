@@ -47,8 +47,11 @@ const releaseCreates = async (status = 201) => {
 const createRequests = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls
   .filter(([url, init]) => String(url) === '/api/providers/sessions' && (init as RequestInit | undefined)?.method === 'POST');
 
-const renderComposer = (initialSession: ProjectSession | null) => {
-  const sent: Array<{ type: string; sessionId?: string; content?: string }> = [];
+const renderComposer = (
+  initialSession: ProjectSession | null,
+  modelSettings?: Pick<Parameters<typeof useChatComposerState>[0], 'provider' | 'currentProviderModel' | 'resolveAntigravityDraftModel' | 'antigravityModelNotice'>,
+) => {
+  const sent: Array<{ type: string; sessionId?: string; content?: string; options?: { model?: string } }> = [];
   const established: string[] = [];
   const view = renderHook(({ session }: { session: ProjectSession | null }) =>
     useChatComposerState({
@@ -61,6 +64,7 @@ const renderComposer = (initialSession: ProjectSession | null) => {
       resolvePermissionModeForProvider: () => 'default' as PermissionMode,
       currentProviderModel: 'test-model',
       currentProviderEffort: 'medium',
+      ...modelSettings,
       isLoading: false,
       canAbortSession: false,
       tokenBudget: null,
@@ -197,4 +201,51 @@ test('a pending new chat does not hold up a submit in another session', async ()
     [['session-other', 'elsewhere']],
   );
   await releaseCreates();
+});
+
+test('refreshing an Antigravity conversation sends immediately using its server-bound model', async () => {
+  const resolveDraft = vi.fn(async () => 'different-model');
+  const { view, chatSends } = renderComposer({ id: 'restored' }, {
+    provider: 'antigravity', currentProviderModel: '', resolveAntigravityDraftModel: resolveDraft,
+  });
+  await act(async () => { view.result.current.setInput('continue immediately'); });
+  await act(async () => { await view.result.current.handleSubmit({ preventDefault() {} } as never); });
+  assert.equal(resolveDraft.mock.calls.length, 0);
+  assert.deepEqual(chatSends().map((m) => [m.sessionId, m.content]), [['restored', 'continue immediately']]);
+  assert.ok(!('model' in (chatSends()[0].options ?? {})));
+});
+
+test.each(['account-gemini', ''])('a new Antigravity draft waits for discovery and preserves text when no model is available (%s)', async (model) => {
+  let finish!: (id: string) => void;
+  const pendingModel = new Promise<string>(resolve => { finish = resolve; });
+  const resolveDraft = vi.fn(() => pendingModel);
+  const { view, chatSends } = renderComposer(null, {
+    provider: 'antigravity', currentProviderModel: '', resolveAntigravityDraftModel: resolveDraft,
+  });
+  await act(async () => { view.result.current.setInput('first message'); });
+  await act(async () => {
+    void view.result.current.handleSubmit({ preventDefault() {} } as never);
+    void view.result.current.handleSubmit({ preventDefault() {} } as never);
+  });
+  assert.equal(resolveDraft.mock.calls.length, 1);
+  assert.equal(createRequests(fetchMock).length, 0);
+  await act(async () => { finish(model); });
+  if (model) {
+    await releaseCreates();
+    assert.equal(createRequests(fetchMock).length, 1);
+    assert.deepEqual(chatSends().map((m) => [m.content, m.options?.model]), [['first message', model]]);
+  } else {
+    assert.equal(createRequests(fetchMock).length, 0);
+    assert.equal(view.result.current.input, 'first message');
+  }
+});
+
+test('a revoked session model leaves the Antigravity message in its draft', async () => {
+  const { view, chatSends } = renderComposer({ id: 'restored' }, {
+    provider: 'antigravity', currentProviderModel: 'revoked', antigravityModelNotice: 'providerSelection.antigravityModelUnavailable',
+  });
+  await act(async () => { view.result.current.setInput('save me'); });
+  await act(async () => { await view.result.current.handleSubmit({ preventDefault() {} } as never); });
+  assert.equal(chatSends().length, 0);
+  assert.equal(view.result.current.input, 'save me');
 });

@@ -23,6 +23,7 @@ import {
   LLMProviderLogo,
 } from "@/shared/ui";
 import ModelGroupList, { type ModelGroup } from "@/modules/chat/composer/ModelGroupList";
+import { LLM_PROVIDER_LABELS } from "@/shared/constants";
 import ModelLibraryPanel from "@/modules/chat/modals/ModelLibraryPanel";
 
 const PROVIDER_META: { id: LLMProvider; name: string }[] = [
@@ -30,6 +31,7 @@ const PROVIDER_META: { id: LLMProvider; name: string }[] = [
   { id: "codex", name: "OpenAI" },
   { id: "cursor", name: "Cursor" },
   { id: "opencode", name: "OpenCode" },
+  { id: "antigravity", name: "Google Antigravity" },
 ];
 
 const MOD_KEY =
@@ -70,14 +72,6 @@ function getModelConfig(
 ): ProviderModelsDefinition {
   const entry = catalog[p];
   return entry ?? { OPTIONS: [], DEFAULT: "" };
-}
-
-function getProviderDisplayName(p: LLMProvider) {
-  if (p === "claude") return "Claude";
-  if (p === "cursor") return "Cursor";
-  if (p === "codex") return "Codex";
-  if (p === "opencode") return "OpenCode";
-  return "Claude";
 }
 
 /**
@@ -127,8 +121,9 @@ export default function ProviderSelectionEmptyState({
       provider: meta.id,
       name: meta.name,
       models: providerModelCatalog[meta.id]?.OPTIONS ?? [],
+      emptyLabel: meta.id === 'antigravity' ? t('providerSelection.noAntigravityModels') : undefined,
     })),
-    [providerModelCatalog],
+    [providerModelCatalog, t],
   );
 
   /**
@@ -157,7 +152,7 @@ export default function ProviderSelectionEmptyState({
     const found = config.OPTIONS.find(
       (o: { value: string; label: string }) => o.value === currentModel,
     );
-    return found?.label || currentModel;
+    return found?.label || (provider === 'antigravity' ? "" : currentModel);
   }, [provider, currentModel, providerModelCatalog]);
 
   const handleModelSelect = useCallback(
@@ -208,7 +203,7 @@ export default function ProviderSelectionEmptyState({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1">
                       <span className="text-xs font-semibold text-foreground">
-                        {getProviderDisplayName(provider)}
+                        {LLM_PROVIDER_LABELS[provider]}
                       </span>
                       <span className="text-xs text-muted-foreground">·</span>
                       <span className="truncate text-xs text-foreground">
@@ -227,7 +222,7 @@ export default function ProviderSelectionEmptyState({
             </DialogTrigger>
 
             <DialogContent className="max-w-md overflow-hidden p-0">
-              <DialogTitle>Model Selector</DialogTitle>
+              <DialogTitle>{t("providerSelection.selectModel")}</DialogTitle>
               <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-muted/20 px-4 py-3">
                 <div>
                   <p className="text-sm font-semibold text-foreground">
@@ -323,6 +318,10 @@ export default function ProviderSelectionEmptyState({
                 codex: t("providerSelection.readyPrompt.codex", {
                   model: providerModels.codex,
                 }),
+                antigravity: currentModelLabel
+                  ? t("providerSelection.readyPrompt.antigravity", { model: currentModelLabel })
+                  : t(!providerModelCatalog.antigravity ? "providerSelection.loadingModels" : providerModelCatalog.antigravity.OPTIONS.length
+                    ? "providerSelection.antigravityModelUnavailable" : "providerSelection.noAntigravityModels"),
                 opencode: t("providerSelection.readyPrompt.opencode", {
                   model: providerModels.opencode,
                   defaultValue: "Ready with OpenCode {{model}}",

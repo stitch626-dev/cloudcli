@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   ChangeEvent,
   ClipboardEvent,
@@ -46,6 +46,8 @@ type UseChatComposerStateArgs = {
    * is one, otherwise the user's per-provider selection.
    */
   currentProviderModel: string;
+  resolveAntigravityDraftModel?: () => Promise<string>;
+  antigravityModelNotice?: string | null;
   currentProviderEffort: string;
   isLoading: boolean;
   processingSessions?: SessionActivityMap;
@@ -262,6 +264,8 @@ export function useChatComposerState({
   resolvePermissionModeForProvider,
   currentProviderModel,
   currentProviderEffort,
+  resolveAntigravityDraftModel,
+  antigravityModelNotice,
   isLoading,
   processingSessions,
   canAbortSession,
@@ -343,6 +347,12 @@ export function useChatComposerState({
   const draftScope = sessionKey ?? (selectedProjectId ? `project:${selectedProjectId}` : null);
   const draftScopeRef = useRef(draftScope);
   draftScopeRef.current = draftScope;
+  // A model lookup for an earlier draft must never send in a different chat or permission mode.
+  const submitContext = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    submitContext.current = {};
+    return () => { submitContext.current = null; };
+  }, [provider, draftScope, permissionMode]);
   // Composition is tracked on `window` in the capture phase rather than on the textarea, so a
   // composition that starts in one field and ends after focus moves still closes cleanly.
   const isComposingRef = useRef(false);
@@ -671,7 +681,9 @@ export function useChatComposerState({
     lastAutosizedInputRef.current = target.value;
   }, []);
 
+  const supportsAttachments = provider !== 'antigravity';
   const handleAttachmentFiles = useCallback((files: File[]) => {
+    if (!supportsAttachments) return;
     const validFiles = files.filter((file) => {
       try {
         if (!file || typeof file !== 'object') {
@@ -699,7 +711,7 @@ export function useChatComposerState({
     if (validFiles.length > 0) {
       setAttachedFiles((previous) => [...previous, ...validFiles].slice(0, MAX_ATTACHMENT_COUNT));
     }
-  }, []);
+  }, [supportsAttachments]);
 
   const handlePaste = useCallback(
     (event: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -727,6 +739,7 @@ export function useChatComposerState({
   );
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
+    disabled: !supportsAttachments,
     maxSize: MAX_ATTACHMENT_SIZE,
     maxFiles: MAX_ATTACHMENT_COUNT,
     onDrop: handleAttachmentFiles,
@@ -738,7 +751,7 @@ export function useChatComposerState({
   // send time for immediate sends and at queue time for queued ones, so a
   // queued message keeps the provider settings it was composed under even if
   // it is later dispatched outside this composer (app-level auto-send).
-  const buildSendOptions = useCallback((currentInput: string): QueuedSendOptions => {
+  const buildSendOptions = useCallback((currentInput: string, model = currentProviderModel): QueuedSendOptions => {
     const mode = resolvePermissionModeForProvider(provider, permissionMode);
     const storedSettings = readUserPreference(
       PROVIDER_PERMISSION_PREFERENCE_KEYS[provider],
@@ -751,12 +764,12 @@ export function useChatComposerState({
 
     // These runtimes also consume a skip flag. It must agree with the mode
     // shown in the composer, including when this session overrides Settings.
-    const toolsSettings = provider === 'claude' || provider === 'cursor'
+    const toolsSettings = provider === 'claude' || provider === 'cursor' || provider === 'antigravity'
       ? { ...storedSettings, skipPermissions: mode === 'bypassPermissions' }
       : storedSettings;
 
     return {
-      model: currentProviderModel,
+      ...(model ? { model } : {}),
       effort: currentProviderEffort,
       permissionMode: mode,
       toolsSettings,
@@ -1143,6 +1156,27 @@ export function useChatComposerState({
         return;
       }
 
+      let modelForSend = currentProviderModel;
+      if (provider === 'antigravity') {
+        if (currentAttachments.length || previouslyUploadedAttachments.length) {
+          addMessage({ type: 'error', content: t('misc.antigravityTextOnly'), timestamp: new Date() });
+          return;
+        }
+        if (antigravityModelNotice) return;
+        if (selectedSession?.id || currentSessionId) {
+          // A restored session already owns its model on the server. Supplying a
+          // provider fallback here would overwrite it before its GET returns.
+          modelForSend = '';
+        } else if (!modelForSend && resolveAntigravityDraftModel) {
+          const submittingContext = submitContext.current;
+          modelForSend = await resolveAntigravityDraftModel();
+          if (!modelForSend || !submittingContext || submitContext.current !== submittingContext
+            || inputValueRef.current !== currentInput) return;
+        } else if (!modelForSend) {
+          return;
+        }
+      }
+
       // `/btw <question>` never becomes a turn: checked before the in-flight
       // queue below, since that branch runs before slash-command
       // interception ever would. Recognised in every state, including a
@@ -1180,7 +1214,7 @@ export function useChatComposerState({
           && supportsSteering
           && Boolean(sessionKey)
           && !currentInput.trimStart().startsWith('/');
-        const queuedOptions = buildSendOptions(currentInput);
+        const queuedOptions = buildSendOptions(currentInput, modelForSend);
         const queuedSessionKey = sessionKey;
         let uploadedAttachments: unknown[] = [];
         try {
@@ -1353,7 +1387,7 @@ export function useChatComposerState({
             content: currentInput,
             attachments: currentAttachments,
             uploadedAttachments,
-            options: buildSendOptions(currentInput),
+            options: buildSendOptions(currentInput, modelForSend),
           }, targetSessionId);
           return;
         }
@@ -1396,7 +1430,7 @@ export function useChatComposerState({
         ...(editingAnchorId ? { anchorId: editingAnchorId } : {}),
         content: messageContent,
         options: {
-          ...(queuedSubmission?.options ?? buildSendOptions(messageContent)),
+          ...(queuedSubmission?.options ?? buildSendOptions(messageContent, modelForSend)),
           attachments: uploadedAttachments,
         },
       });
@@ -1428,6 +1462,9 @@ export function useChatComposerState({
       askSideQuestionAndClear,
       attachedFiles,
       buildSendOptions,
+      currentProviderModel,
+      resolveAntigravityDraftModel,
+      antigravityModelNotice,
       currentSessionId,
       editingAnchorId,
       executeCommand,

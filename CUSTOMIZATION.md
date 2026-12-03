@@ -60,6 +60,14 @@ Star、版本/更新提示、问题反馈、社区链接已从展开和折叠侧
 
 修改前构建位于 `build-before.tar.gz`，修改前源码为 `3f6e400`。手动恢复时先确认并停止上述部署脚本进程，保留数据库和用户工作文件；只恢复构建后再重启原 LaunchAgent。公网延迟仍受公司网络、Render 区域及 Funnel 链路影响，本轮性能采样来自 Mini，不代表公司电脑的固定耗时。
 
+## Google Antigravity 对话
+
+在项目里点「新建会话」，打开模型卡片，展开 Antigravity，选择 Google 账号可用的模型。模型名称和 ID 来自当前服务器上的 `agy models`。不同账号、地区或时间可能返回不同列表。网页保存 CloudCLI 会话和原生 ACP 会话的对应关系，刷新后可以从原地址继续。
+
+「设置 → 智能体 → Antigravity → 账户」显示登录状态和 CLI 版本。首次登录可在此启动 Google 授权，或在运行 CloudCLI 的服务器执行 `agy acp --login`。若显示「待验证」，点击「验证 Google 账号」完成 Google 的账号验证，然后刷新网页。服务默认查找 `~/.local/bin/agy` 及 PATH，也可以通过 `AGY_CLI_PATH` 指定可执行文件。
+
+「权限」页设置账号默认值，聊天输入框可以单独指定当前草稿或会话的权限。默认模式将 CLI 的审批请求显示在对话里。接受编辑模式使用 ACP 原生 `accept-edits`。点击「拒绝」会拒绝工具并停止本轮。回复进行中可用输入框右侧的停止按钮中止当前会话。
+
 ## 构建与运行命令
 
 Mac mini 已安装依赖，继续使用原 `com.robert.cloudcli` LaunchAgent 和原端口 3001。

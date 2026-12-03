@@ -89,9 +89,12 @@ export default function PermissionRequestsBanner({
         const rawInput = formatToolInputForDisplay(request.input);
         const alwaysPatterns = readContextPatterns(request.context, 'always');
         const requestedPatterns = readContextPatterns(request.context, 'patterns') ?? [];
-        const permissionEntry = alwaysPatterns ? null : buildClaudeToolPermissionEntry(request.toolName, rawInput);
-        const settings = getClaudeSettings();
-        const alreadyAllowed = permissionEntry ? settings.allowedTools.includes(permissionEntry) : false;
+        // ACP authorization is scoped to this tool call. Do not construct a
+        // Claude rule or batch it with other waiting requests for the same tool.
+        const context = request.context;
+        const onceOnly = Boolean(context && typeof context === 'object' && 'onceOnly' in context && context.onceOnly === true);
+        const permissionEntry = onceOnly || alwaysPatterns ? null : buildClaudeToolPermissionEntry(request.toolName, rawInput);
+        const alreadyAllowed = permissionEntry ? getClaudeSettings().allowedTools.includes(permissionEntry) : false;
         const rememberLabel = alreadyAllowed ? 'Allow (saved)' : 'Allow & remember';
         const matchingRequestIds = permissionEntry
           ? pendingPermissionRequests
@@ -110,9 +113,9 @@ export default function PermissionRequestsBanner({
                 {/* One column beside the icon, so the detail lines stack under the title. */}
                 <div className="min-w-0 flex-1">
                   <div>
-                    <span className="font-medium text-foreground">Permission required</span>
+                    <span className="font-medium text-foreground">{t('chat:agentPrompts.permissionRequired', { defaultValue: 'Permission required' })}</span>
                     <span className="ml-2 text-muted-foreground">
-                      Tool: <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{request.toolName}</code>
+                      {t('chat:messageTypes.tool')}: <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{request.toolName}</code>
                     </span>
                   </div>
                   {alwaysPatterns && requestedPatterns.length > 0 && (
@@ -138,7 +141,7 @@ export default function PermissionRequestsBanner({
             {rawInput && (
               <details className="mt-2">
                 <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
-                  View tool input
+                  {t('chat:agentPrompts.viewToolInput', { defaultValue: 'View tool input' })}
                 </summary>
                 <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/50 p-2 text-xs text-muted-foreground">
                   {rawInput}
@@ -151,9 +154,9 @@ export default function PermissionRequestsBanner({
                 variant="outline"
                 onClick={() => handlePermissionDecision(request.requestId, { allow: false, message: t('chat:misc.userDeniedTool') })}
               >
-                Deny
+                {t('chat:agentPrompts.deny', { defaultValue: 'Deny' })}
               </ConfirmationAction>
-              {alwaysPatterns ? (
+              {!onceOnly && (alwaysPatterns ? (
                 <ConfirmationAction
                   variant="outline"
                   onClick={() => handlePermissionDecision(request.requestId, { allow: true, rememberEntry: 'always' })}
@@ -173,12 +176,12 @@ export default function PermissionRequestsBanner({
                 >
                   {rememberLabel}
                 </ConfirmationAction>
-              )}
+              ))}
               <ConfirmationAction
                 variant="default"
                 onClick={() => handlePermissionDecision(request.requestId, { allow: true })}
               >
-                Allow once
+                {t('chat:agentPrompts.allowOnce', { defaultValue: 'Allow once' })}
               </ConfirmationAction>
             </ConfirmationActions>
           </Confirmation>

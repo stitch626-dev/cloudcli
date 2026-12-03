@@ -177,3 +177,15 @@ test('a Claude question keeps Skip and its answers keyed by question text', () =
   });
   assert.equal(decisions[1].decision.allow, true);
 });
+
+test('Antigravity approval is limited to the requested call and never writes a Claude rule', () => {
+  const request = { requestId: 'agy-one', toolName: 'Bash', input: { command: 'pwd' }, context: { onceOnly: true } };
+  const view = renderBanner([request, { ...request, requestId: 'agy-two' }], 'Antigravity');
+  assert.equal(view.queryByText(/Allow rule|Allow & remember|Always allow/), null);
+  fireEvent.click(view.getAllByRole('button', { name: 'Allow once' })[0]);
+  fireEvent.click(view.getAllByRole('button', { name: 'Deny' })[1]);
+  assert.deepEqual(view.decisions[0], { ids: 'agy-one', decision: { allow: true } });
+  assert.equal(view.decisions[1].ids, 'agy-two');
+  assert.equal(view.decisions[1].decision.allow, false);
+  assert.deepEqual(view.grants, []);
+});

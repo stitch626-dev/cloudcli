@@ -465,6 +465,9 @@
       },
       "opencode": {
         "description": "OpenCode CLI assistant"
+      },
+      "antigravity": {
+        "description": "Connect to Gemini with your Google account and the Antigravity CLI on this computer."
       }
     },
     "connectionStatus": "Connection Status",
@@ -520,7 +523,12 @@
       "button": "Login",
       "reLoginButton": "Re-login"
     },
-    "error": "Error: {{error}}"
+    "error": "Error: {{error}}",
+    "googleVerification": {
+      "status": "Verification required",
+      "description": "Signed in. Complete account verification with Google, then reload this page.",
+      "action": "Verify Google account"
+    }
   },
   "permissions": {
     "title": "Permission Settings",
@@ -615,6 +623,13 @@
     },
     "actions": {
       "add": "Add"
+    },
+    "antigravity": {
+      "accountDefault": "Default permissions for this account",
+      "default": "Review permission requests in chat.",
+      "acceptEdits": "Accept file edits automatically and review other permission requests.",
+      "plan": "Plan changes before executing them.",
+      "bypassPermissions": "Automatically approve tool requests."
     }
   },
   "mcpServers": {

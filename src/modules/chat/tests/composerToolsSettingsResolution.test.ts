@@ -102,7 +102,9 @@ beforeEach(() => {
   // The composer's slash-command hook fetches commands and skills on mount.
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response('[]', {
+    vi.fn(async (url) => new Response(String(url).endsWith('/antigravity/models')
+      ? JSON.stringify({ success: true, data: { models: { DEFAULT: 'test-model', OPTIONS: [{ value: 'test-model', label: 'Gemini' }] } } })
+      : '[]', {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     })),
@@ -184,3 +186,17 @@ test('Claude sends the displayed mode and preserves tool rules when a session ov
   assert.equal(options.toolsSettings?.skipPermissions, false);
   assert.equal(options.skipPermissions, false);
 });
+
+test.each<PermissionMode>(['default', 'acceptEdits', 'plan', 'bypassPermissions'])(
+  'Antigravity sends the explicit %s mode even when the stored skip flag disagrees',
+  async (mode) => {
+    writeUserPreference('antigravityPermissions', {
+      permissionMode: 'acceptEdits',
+      skipPermissions: mode !== 'bypassPermissions',
+    });
+    const result = await submit('antigravity', mode);
+    assert.equal(result.permissionMode, mode);
+    assert.equal(result.skipPermissions, mode === 'bypassPermissions');
+    assert.equal(result.toolsSettings?.skipPermissions, mode === 'bypassPermissions');
+  },
+);

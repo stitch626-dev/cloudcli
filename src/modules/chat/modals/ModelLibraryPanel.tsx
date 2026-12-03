@@ -26,6 +26,7 @@ const PROVIDERS: Array<{ id: LLMProvider; label: string }> = [
   { id: 'codex', label: 'Codex' },
   { id: 'cursor', label: 'Cursor' },
   { id: 'opencode', label: 'OpenCode' },
+  { id: 'antigravity', label: 'Google Antigravity' },
 ];
 
 type ModelLibraryPanelProps = {
@@ -96,6 +97,7 @@ export default function ModelLibraryPanel({
   // without effort support, which hides the section entirely.
   const providerEffortLevels = providerModelCatalog[selectedProvider]?.EFFORT_LEVELS ?? [];
   const selectedProviderLabel = PROVIDERS.find((entry) => entry.id === selectedProvider)?.label;
+  const accountModelsOnly = selectedProvider === 'antigravity';
   const customModelsOnly = providerModelCatalog[selectedProvider]?.CUSTOM_MODELS_ONLY === true;
   // The server only hides the built-ins while a custom model exists.
   const builtInModelsHidden = customModelsOnly && customModels.length > 0;
@@ -243,9 +245,9 @@ export default function ModelLibraryPanel({
               <Plus className="h-4 w-4" />
             </span>
             <div>
-              <p className="text-base font-semibold tracking-tight text-foreground">Model library</p>
+              <p className="text-base font-semibold tracking-tight text-foreground">{t('chat:modelLibrary.title', { defaultValue: 'Model library' })}</p>
               <p className="text-xs leading-5 text-muted-foreground">
-                Add model IDs supported by your provider. Built-in models stay locked.
+                {accountModelsOnly ? t('chat:modelLibrary.accountModels') : 'Add model IDs supported by your provider. Built-in models stay locked.'}
               </p>
             </div>
           </div>
@@ -253,7 +255,7 @@ export default function ModelLibraryPanel({
         {onDone && (
           <Button type="button" variant="outline" size="sm" onClick={onDone} className="shrink-0 rounded-xl">
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back to models
+            {t('chat:modelLibrary.backToModels', { defaultValue: 'Back to models' })}
           </Button>
         )}
       </div>
@@ -281,7 +283,7 @@ export default function ModelLibraryPanel({
       </div>
 
       <div className="scrollbar-thin grid min-h-0 flex-1 items-start gap-4 overflow-y-auto pr-1 lg:grid-cols-[minmax(16rem,0.8fr)_minmax(20rem,1.2fr)]">
-        <form
+        {!accountModelsOnly && <form
           onSubmit={handleSubmit}
           className="h-fit rounded-2xl border border-border/70 bg-muted/20 p-4 shadow-sm"
         >
@@ -385,10 +387,10 @@ export default function ModelLibraryPanel({
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
             {saving ? 'Saving…' : editing ? 'Save changes' : 'Add model'}
           </Button>
-        </form>
+        </form>}
 
         <div className="min-h-0 space-y-4">
-          <section>
+          {!accountModelsOnly && <section>
             <div className="mb-2 flex items-center justify-between gap-3 px-1">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-foreground">Your models</p>
@@ -491,13 +493,14 @@ export default function ModelLibraryPanel({
                 })}
               </div>
             )}
-          </section>
+          </section>}
 
           <section>
             <div className="mb-2 flex items-center justify-between gap-3 px-1">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-foreground">Built-in models</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">Maintained by CloudCLI and read-only</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-foreground">{accountModelsOnly ? t('chat:modelLibrary.accountModels') : 'Built-in models'}</p>
+                {!accountModelsOnly && <p className="mt-0.5 text-[11px] text-muted-foreground">Maintained by CloudCLI and read-only</p>}
+                {accountModelsOnly && !predefinedModels.length && <p className="mt-1 text-xs text-muted-foreground">{t('chat:providerSelection.noAntigravityModels')}</p>}
               </div>
               {!builtInModelsHidden && (
                 <Badge variant="secondary" className="rounded-full text-[10px]">{predefinedModels.length}</Badge>

@@ -15,7 +15,7 @@ import { PaperclipIcon, MessageSquareIcon, XIcon, Loader2, PencilIcon } from 'lu
 import { useVoiceInput } from '@/modules/chat/hooks/useVoiceInput';
 import { useVoiceAvailable } from '@/modules/chat/hooks/useVoiceAvailable';
 import { MCP_ELICITATION_TOOL_NAME } from '@/shared/constants';
-import type { BackgroundSendChoice, BackgroundSendPrompt, PendingSteer, QueuedDraft, ScheduledMessage, SlashCommand,SessionActivity,PendingPermissionRequest,PermissionMode,ProviderModelOption } from '@/shared/types';
+import type { LLMProvider, BackgroundSendChoice, BackgroundSendPrompt, PendingSteer, QueuedDraft, ScheduledMessage, SlashCommand,SessionActivity,PendingPermissionRequest,PermissionMode,ProviderModelOption } from '@/shared/types';
 import {
   PromptInput,
   PromptInputHeader,
@@ -73,6 +73,7 @@ type ChatComposerProps = {
   availableModelOptions: ProviderModelOption[];
   onSelectModel: (model: string) => void;
   modelsLoading: boolean;
+  modelNotice?: string;
   tokenBudget: Record<string, unknown> | null;
   onShowTokenUsage: () => void;
   slashCommandsCount: number;
@@ -116,6 +117,7 @@ type ChatComposerProps = {
   frequentCommands: SlashCommand[];
   getRootProps: (...args: unknown[]) => Record<string, unknown>;
   getInputProps: (...args: unknown[]) => Record<string, unknown>;
+  provider?: LLMProvider;
   openAttachmentPicker: () => void;
   inputHighlightRef: RefObject<HTMLDivElement>;
   renderInputWithMentions: (text: string) => ReactNode;
@@ -159,6 +161,7 @@ export default function ChatComposer({
   availableModelOptions,
   onSelectModel,
   modelsLoading,
+  modelNotice,
   tokenBudget,
   onShowTokenUsage,
   slashCommandsCount,
@@ -196,6 +199,7 @@ export default function ChatComposer({
   frequentCommands,
   getRootProps,
   getInputProps,
+  provider,
   openAttachmentPicker,
   inputHighlightRef,
   renderInputWithMentions,
@@ -469,13 +473,13 @@ export default function ChatComposer({
 
         <PromptInputFooter className="flex-wrap gap-y-1">
           <PromptInputTools className="min-w-0">
-            <PromptInputButton
+            {provider !== 'antigravity' && <PromptInputButton
               tooltip={{ content: t('input.attachFiles') }}
               onClick={openAttachmentPicker}
               aria-label={t('input.attachFiles')}
             >
               <PaperclipIcon />
-            </PromptInputButton>
+            </PromptInputButton>}
 
             {onVoiceTranscript && voiceAvailable && (
               <VoiceInputButton state={voiceState} onToggle={voiceToggle} errorMsg={voiceError} />
@@ -527,6 +531,7 @@ export default function ChatComposer({
             />
 
             <ComposerPermissionMenu
+              provider={provider}
               permissionMode={permissionMode}
               permissionModes={availablePermissionModes}
               onSelectPermissionMode={onSelectPermissionMode}
@@ -582,7 +587,7 @@ export default function ChatComposer({
                       ? !isRecording && !canAbortSession
                       : isRecording
                         ? false
-                        : !hasAnyInput
+                        : !hasAnyInput || Boolean(modelNotice)
                 }
                 aria-label={submitAriaLabel}
                 title={submitAriaLabel}
@@ -596,11 +601,13 @@ export default function ChatComposer({
           </div>
 
           <div
-            className={`order-last hidden basis-full px-2 text-center text-xs leading-4 text-muted-foreground/50 transition-opacity duration-200 lg:block ${
-              input.trim() && !canQueueDraft ? 'opacity-0' : 'opacity-100'
+            role={modelNotice ? 'status' : undefined}
+            className={`order-last basis-full px-2 text-center text-xs leading-4 text-muted-foreground ${modelNotice
+              ? ''
+              : `hidden transition-opacity duration-200 lg:block ${input.trim() && !canQueueDraft ? 'opacity-0' : 'opacity-100'}`
             }`}
           >
-            {submitHint}
+            {modelNotice || submitHint}
           </div>
         </PromptInputFooter>
       </PromptInput>

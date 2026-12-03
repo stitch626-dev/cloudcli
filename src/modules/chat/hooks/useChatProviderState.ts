@@ -9,7 +9,7 @@ import type { PendingPermissionRequest, PermissionMode,
   ProviderModelActions,
   ProviderModelOption,
   ProviderModelsDefinition } from '@/shared/types';
-import { DEFAULT_EFFORT_VALUE } from '@/shared/constants';
+import { ANTIGRAVITY_PERMISSION_MODES, DEFAULT_EFFORT_VALUE } from '@/shared/constants';
 import { useChatPermissionMode } from '@/modules/chat/hooks/useChatPermissionMode';
 import { useSelectedProvider } from '@/shared/hooks/useSelectedProvider';
 import { writeSelectedProvider } from '@/shared/selectedProvider';
@@ -38,9 +38,11 @@ const FALLBACK_DEFAULT_MODEL: Record<LLMProvider, string> = {
   // any other model runs on the CLI's fallback metadata.
   codex: 'gpt-5.6-sol',
   opencode: 'anthropic/claude-sonnet-4-5',
+  // Only the signed-in Google account can supply a usable model ID.
+  antigravity: '',
 };
 
-const PROVIDERS: LLMProvider[] = ['claude', 'cursor', 'codex', 'opencode'];
+const PROVIDERS: LLMProvider[] = ['claude', 'cursor', 'codex', 'opencode', 'antigravity'];
 
 /** localStorage key holding the user's default model for one provider. */
 const providerModelStorageKey = (provider: LLMProvider): string => `${provider}-model`;
@@ -56,6 +58,7 @@ const FALLBACK_PERMISSION_MODES: Record<LLMProvider, PermissionMode[]> = {
   cursor: ['default', 'acceptEdits', 'bypassPermissions', 'plan'],
   codex: ['default', 'acceptEdits', 'bypassPermissions'],
   opencode: ['default', 'acceptEdits', 'bypassPermissions', 'plan'],
+  antigravity: ANTIGRAVITY_PERMISSION_MODES,
 };
 
 type ProviderCapabilities = {
@@ -169,6 +172,9 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
   >({});
   const [providerModelsLoading, setProviderModelsLoading] = useState(true);
 
+  // New drafts may be submitted while discovery is still running. Await the
+  // same account lookup in that case, without waiting on unrelated providers.
+  const antigravityCatalogRequest = useRef<Promise<ProviderModelsDefinition | undefined> | null>(null);
   const providerModelsRequestIdRef = useRef(0);
   const sessionSelectionLoadRequestIdRef = useRef(0);
   const sessionModelMutationIdRef = useRef(0);
@@ -197,25 +203,28 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
     providerModelsRequestIdRef.current = requestId;
     setProviderModelsLoading(true);
 
-    try {
-      // Each provider lands in the catalog as soon as it answers, so a slow
-      // one (OpenCode shells out to its CLI) cannot hold back the others.
-      await Promise.all(
-        PROVIDERS.map(async (p) => {
-          try {
-            const response = await api.providers.models(p);
-            const body = (await response.json()) as ProviderModelsApiResponse;
-            const models = body.success ? body.data?.models : undefined;
-            if (!models || providerModelsRequestIdRef.current !== requestId) {
-              return;
-            }
+    const readModels = async (p: LLMProvider) => {
+      let models: ProviderModelsDefinition | undefined;
+      try {
+        const response = await api.providers.models(p);
+        const body = (await response.json()) as ProviderModelsApiResponse;
+        if (body.success) models = body.data?.models;
+      } catch (error) {
+        console.error(`Error loading ${p} models:`, error);
+      }
+      if (providerModelsRequestIdRef.current !== requestId) return undefined;
+      // An empty account catalog is a completed lookup, distinct from loading.
+      if (!models && p === 'antigravity') models = { OPTIONS: [], DEFAULT: '' };
+      if (models) setProviderModelCatalog((previous) => ({ ...previous, [p]: models }));
+      return models;
+    };
 
-            setProviderModelCatalog((previous) => ({ ...previous, [p]: models }));
-          } catch (error) {
-            console.error(`Error loading ${p} models:`, error);
-          }
-        }),
-      );
+    try {
+      await Promise.all(PROVIDERS.map((p) => {
+        const request = readModels(p);
+        if (p === 'antigravity') antigravityCatalogRequest.current = request;
+        return request;
+      }));
     } finally {
       if (providerModelsRequestIdRef.current === requestId) {
         setProviderModelsLoading(false);
@@ -363,6 +372,8 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
 
       const storageKey = providerModelStorageKey(targetProvider);
       const currentModel = providerModels[targetProvider];
+      // Keep an explicit ID from a previous account until the user replaces it.
+      if (targetProvider === 'antigravity' && currentModel && !catalog.OPTIONS.some((o) => o.value === currentModel)) continue;
       const nextModel = pickStoredOrCurrent(storageKey, currentModel, catalog);
 
       if (nextModel !== currentModel) {
@@ -649,7 +660,23 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
 
   // The open session's model wins over the per-provider default, so switching
   // sessions shows (and sends) what each session actually runs with.
-  const currentProviderModel = sessionModel ?? providerModels[provider];
+  const selectedModel = sessionModel ?? providerModels[provider];
+  const accountCatalog = providerModelCatalog.antigravity;
+  const accountModel = providerModels.antigravity;
+  // Only a new draft without a previous choice inherits Google's default.
+  const resolveAntigravityDraftModel = useCallback(async () => {
+    const catalog = accountCatalog ?? await antigravityCatalogRequest.current;
+    const candidate = localStorage.getItem(providerModelStorageKey('antigravity')) || accountModel || catalog?.DEFAULT;
+    return catalog?.OPTIONS.find((entry) => entry.value === candidate)?.value ?? '';
+  }, [accountCatalog, accountModel]);
+  const unavailableAntigravityModel = Boolean(provider === 'antigravity' && accountCatalog?.OPTIONS.length
+    && (selectedSessionId ? sessionModel : accountModel) && !getModelOption(provider, selectedModel));
+  const antigravityModelNotice = provider !== 'antigravity' || !accountCatalog ? null
+    : !accountCatalog.OPTIONS.length ? 'providerSelection.noAntigravityModels'
+    : unavailableAntigravityModel ? 'providerSelection.antigravityModelUnavailable' : null;
+  const currentProviderModel = provider === 'antigravity'
+    ? sessionModel || getModelOption(provider, selectedModel || accountCatalog?.DEFAULT || '')?.value || ''
+    : selectedModel;
   const currentProviderEffortOptions = useMemo(() => {
     return getEffortOptionsForModel(provider, currentProviderModel);
   }, [currentProviderModel, getEffortOptionsForModel, provider]);
@@ -795,6 +822,8 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
     currentProviderEffortOptions,
     currentProviderModel,
     currentProviderModelOptions,
+    resolveAntigravityDraftModel,
+    antigravityModelNotice,
     ...chatPermissions,
     pendingPermissionRequests,
     setPendingPermissionRequests,
