@@ -332,6 +332,7 @@ const parseProvider = (value: unknown): LLMProvider => {
     || normalized === 'codex'
     || normalized === 'cursor'
     || normalized === 'opencode'
+    || normalized === 'antigravity'
   ) {
     return normalized;
   }
@@ -642,6 +643,7 @@ router.get(
   asyncHandler(async (req: Request, res: Response) => {
     const provider = parseProvider(req.params.provider);
     const status = await providerAuthService.getProviderAuthStatus(provider);
+    if (status.verificationUrl) res.set('Cache-Control', 'private, no-store');
     res.json(createApiSuccessResponse(status));
   }),
 );

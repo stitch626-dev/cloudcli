@@ -5,6 +5,7 @@ import path from 'node:path';
 import pty, { type IPty } from 'node-pty';
 import { WebSocket, type RawData } from 'ws';
 
+import { resolveAntigravityCommand } from '@/modules/providers/index.js';
 import { parseIncomingJsonObject, stripAnsiSequences } from '@/shared/utils.js';
 
 type ShellIncomingMessage = {
@@ -221,6 +222,15 @@ function buildShellCommand(
     provider === 'plain-shell';
 
   const otherProgram = (command: string): ShellLaunch => ({ command, claudeFollowsAppTheme: false });
+
+  // The login modal has a plain shell with a command, while the terminal tab
+  // carries a provider id. Both must resolve the executable used by ACP.
+  if ((!isPlainShell && provider === 'antigravity') || initialCommand === 'agy' || initialCommand === 'agy acp --login') {
+    const executable = quoteShellArgument(resolveAntigravityCommand());
+    const command = os.platform() === 'win32' ? `& ${executable}` : executable;
+    if (initialCommand === 'agy acp --login') return otherProgram(`${command} acp --login`);
+    return otherProgram(resumeSessionId ? `${command} --conversation "${resumeSessionId}"` : command);
+  }
 
   if (isPlainShell) {
     return otherProgram(initialCommand);
@@ -563,7 +573,8 @@ export function handleShellConnection(
 
         const isLoginCommand =
           !!initialCommand &&
-          (initialCommand.includes('setup-token') ||
+          (initialCommand === 'agy acp --login' ||
+            initialCommand.includes('setup-token') ||
             initialCommand.includes('cursor-agent login') ||
             initialCommand.includes('auth login'));
 
@@ -571,7 +582,8 @@ export function handleShellConnection(
           isPlainShell && initialCommand
             ? `_cmd_${Buffer.from(initialCommand).toString('base64').slice(0, 16)}`
             : '';
-        ptySessionKey = `${projectPath}_${sessionId ?? 'default'}${commandSuffix}`;
+        // Drafts from different providers share a project and have no session id yet.
+        ptySessionKey = JSON.stringify([projectPath, sessionId, provider, commandSuffix]);
 
         if (isLoginCommand || forceRestart) {
           const oldSession = ptySessionsMap.get(ptySessionKey);
@@ -782,14 +794,10 @@ export function handleShellConnection(
 
         let welcomeMsg = `\x1b[36mStarting terminal in: ${projectPath}\x1b[0m\r\n`;
         if (!isPlainShell) {
-          const providerName =
-            provider === 'cursor'
-              ? 'Cursor'
-              : provider === 'codex'
-                ? 'Codex'
-                : provider === 'opencode'
-                    ? 'OpenCode'
-                  : 'Claude';
+          const names: Record<string, string> = {
+            antigravity: 'Antigravity', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode',
+          };
+          const providerName = names[provider] ?? 'Claude';
           welcomeMsg = hasSession && resumeSessionId
             ? `\x1b[36mResuming ${providerName} session ${resumeSessionId} in: ${projectPath}\x1b[0m\r\n`
             : `\x1b[36mStarting new ${providerName} session in: ${projectPath}\x1b[0m\r\n`;

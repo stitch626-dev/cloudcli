@@ -90,9 +90,9 @@ export interface IProvider {
   readonly id: LLMProvider;
   readonly runtime: IProviderRuntime;
   readonly models: IProviderModels;
-  readonly mcp: IProviderMcp;
+  readonly mcp?: IProviderMcp;
   readonly auth: IProviderAuth;
-  readonly skills: IProviderSkills;
+  readonly skills?: IProviderSkills;
   readonly sessions: IProviderSessions;
   readonly sessionSynchronizer: IProviderSessionSynchronizer;
   /**
@@ -173,7 +173,7 @@ export interface IProviderAuth {
    * credential lookup (which can take seconds). The providers module's CLI
    * update service reads versions through it.
    */
-  checkInstalled(): CliVersionProbe;
+  checkInstalled(): CliVersionProbe | Promise<CliVersionProbe>;
 }
 
 // ---------------------------

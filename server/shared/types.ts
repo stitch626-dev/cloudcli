@@ -66,7 +66,7 @@ export type AuthenticatedWebSocketRequest = IncomingMessage & {
  * Use this as the source of truth whenever a function or payload needs to identify
  * a specific LLM integration.
  */
-export type LLMProvider = 'claude' | 'codex' | 'cursor' | 'opencode';
+export type LLMProvider = 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity';
 
 /**
  * One selectable model row in a provider model catalog.
@@ -1050,6 +1050,10 @@ export type ProviderAuthStatus = {
   email: string | null;
   method: string | null;
   error?: string;
+  /** Google has recognized its account but requires the user to complete a challenge before Gemini can run. */
+  verificationRequired?: true;
+  /** A transient Google-hosted account challenge returned only by the authenticated status endpoint. */
+  verificationUrl?: string;
   /**
    * Present only when `method` is `api_key` and a valid subscription login is
    * being bypassed; see ProviderAuthSubscriptionOverride. Omitted otherwise so

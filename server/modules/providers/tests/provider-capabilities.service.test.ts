@@ -12,7 +12,7 @@ import type { LLMProvider, ProviderModelsDefinition } from '@/shared/types.js';
  * The full curated catalogs, before OpenCode narrows its list to the upstream
  * providers a machine has connected.
  */
-const CURATED_CATALOGS: Record<LLMProvider, ProviderModelsDefinition> = {
+const CURATED_CATALOGS: Partial<Record<LLMProvider, ProviderModelsDefinition>> = {
   claude: CLAUDE_PREDEFINED_MODELS,
   codex: CODEX_PREDEFINED_MODELS,
   cursor: CURSOR_PREDEFINED_MODELS,
@@ -45,6 +45,7 @@ test('side questions are supported by claude, codex and opencode, not by cursor'
     codex: true,
     cursor: false,
     opencode: true,
+    antigravity: false,
   };
   for (const [provider, supported] of Object.entries(expected) as Array<[LLMProvider, boolean]>) {
     const capabilities = providerCapabilitiesService.getProviderCapabilities(provider) as unknown as Record<string, unknown>;

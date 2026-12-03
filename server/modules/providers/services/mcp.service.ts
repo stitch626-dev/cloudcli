@@ -3,6 +3,17 @@ import type { LLMProvider, McpScope, ProviderMcpServer, UpsertProviderMcpServerI
 import { AppError } from '@/shared/utils.js';
 
 
+function requireMcp(providerName: string) {
+  const { mcp } = providerRegistry.resolveProvider(providerName);
+  if (!mcp) {
+    throw new AppError(`MCP configuration is unavailable for "${providerName}".`, {
+      code: 'PROVIDER_MCP_UNAVAILABLE',
+      statusCode: 400,
+    });
+  }
+  return mcp;
+}
+
 export const providerMcpService = {
   /**
    * Lists MCP servers for one provider grouped by supported scopes.
@@ -11,8 +22,8 @@ export const providerMcpService = {
     providerName: string,
     options?: { workspacePath?: string },
   ): Promise<Record<McpScope, ProviderMcpServer[]>> {
-    const provider = providerRegistry.resolveProvider(providerName);
-    return provider.mcp.listServers(options);
+    return providerRegistry.resolveProvider(providerName).mcp?.listServers(options)
+      ?? { user: [], local: [], project: [] };
   },
 
   /**
@@ -23,8 +34,7 @@ export const providerMcpService = {
     scope: McpScope,
     options?: { workspacePath?: string },
   ): Promise<ProviderMcpServer[]> {
-    const provider = providerRegistry.resolveProvider(providerName);
-    return provider.mcp.listServersForScope(scope, options);
+    return providerRegistry.resolveProvider(providerName).mcp?.listServersForScope(scope, options) ?? [];
   },
 
   /**
@@ -34,8 +44,7 @@ export const providerMcpService = {
     providerName: string,
     input: UpsertProviderMcpServerInput,
   ): Promise<ProviderMcpServer> {
-    const provider = providerRegistry.resolveProvider(providerName);
-    return provider.mcp.upsertServer(input);
+    return requireMcp(providerName).upsertServer(input);
   },
 
   /**
@@ -45,8 +54,7 @@ export const providerMcpService = {
     providerName: string,
     input: { name: string; scope?: McpScope; workspacePath?: string },
   ): Promise<{ removed: boolean; provider: LLMProvider; name: string; scope: McpScope }> {
-    const provider = providerRegistry.resolveProvider(providerName);
-    return provider.mcp.removeServer(input);
+    return requireMcp(providerName).removeServer(input);
   },
 
   /**
@@ -66,6 +74,7 @@ export const providerMcpService = {
     const results: Array<{ provider: LLMProvider; created: boolean; error?: string }> = [];
     const providers = providerRegistry.listProviders();
     for (const provider of providers) {
+      if (!provider.mcp) continue;
       try {
         await provider.mcp.upsertServer({ ...input, scope });
         results.push({ provider: provider.id, created: true });
@@ -92,6 +101,7 @@ export const providerMcpService = {
     const results: Array<{ provider: LLMProvider; removed: boolean; error?: string }> = [];
     const providers = providerRegistry.listProviders();
     for (const provider of providers) {
+      if (!provider.mcp) continue;
       try {
         const result = await provider.mcp.removeServer(input);
         results.push({ provider: provider.id, removed: result.removed });

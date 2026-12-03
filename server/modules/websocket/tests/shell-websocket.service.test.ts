@@ -270,6 +270,27 @@ function launch(
   return socket;
 }
 
+test('Antigravity shell login and native session resume use the configured CLI', (t) => {
+  t.mock.method(os, 'platform', () => 'darwin');
+  const previous = process.env.AGY_CLI_PATH;
+  process.env.AGY_CLI_PATH = '/opt/Agent CLI/agy';
+  try {
+    const { dependencies, calls } = spawnRecorder('native-model-session');
+    launch(dependencies, { provider: 'plain-shell', initialCommand: 'agy acp --login' });
+    launch(dependencies, { provider: 'antigravity', hasSession: true });
+    const draft = { sessionId: null, hasSession: false };
+    launch(dependencies, { ...draft, provider: 'codex' });
+    launch(dependencies, { ...draft, provider: 'antigravity' });
+    assert.deepEqual(calls.map((call) => call.command), [
+      "'/opt/Agent CLI/agy' acp --login", "'/opt/Agent CLI/agy' --conversation \"native-model-session\"",
+      'codex', "'/opt/Agent CLI/agy'",
+    ]);
+  } finally {
+    if (previous === undefined) delete process.env.AGY_CLI_PATH;
+    else process.env.AGY_CLI_PATH = previous;
+  }
+});
+
 type ClaudeConfigFixture = {
   configHome: string;
   home: string;

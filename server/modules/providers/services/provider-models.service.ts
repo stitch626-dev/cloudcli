@@ -126,6 +126,17 @@ const mergeProviderModels = (
   };
 };
 
+// AGY accepts the signed-in account's catalog. A hand-entered id or the
+// "custom models only" setting would otherwise present an unusable selection.
+function assertCustomModelsSupported(provider: LLMProvider): void {
+  if (provider === 'antigravity') {
+    throw new AppError('Antigravity models are managed by the signed-in Google account.', {
+      code: 'CUSTOM_MODELS_UNAVAILABLE',
+      statusCode: 400,
+    });
+  }
+}
+
 const normalizeCustomModelInput = (input: CustomProviderModelInput): CustomProviderModelInput => ({
   id: input.id.trim(),
   model: input.model.trim(),
@@ -195,8 +206,8 @@ export const createProviderModelsService = (dependencies: ProviderModelsServiceD
   ): ProviderModelsDefinition => mergeProviderModels(
     provider,
     predefined,
-    catalog.listCustomProviderModels(provider),
-    isCustomModelsOnly(provider),
+    provider === 'antigravity' ? [] : catalog.listCustomProviderModels(provider),
+    provider !== 'antigravity' && isCustomModelsOnly(provider),
   );
 
   const getProviderModels = async (provider: LLMProvider): Promise<ProviderModelsDefinition> => {
@@ -213,6 +224,7 @@ export const createProviderModelsService = (dependencies: ProviderModelsServiceD
     provider: LLMProvider,
     enabled: boolean,
   ): Promise<ProviderModelsDefinition> => {
+    assertCustomModelsSupported(provider);
     const predefined = await resolveProvider(provider).models.getSupportedModels();
     settings.set(customModelsOnlyConfigKey(provider), enabled ? 'true' : 'false');
     return readMergedCatalog(provider, predefined);
@@ -264,6 +276,7 @@ export const createProviderModelsService = (dependencies: ProviderModelsServiceD
     provider: LLMProvider,
     input: CustomProviderModelInput,
   ): Promise<{ model: ProviderModelOption; models: ProviderModelsDefinition }> => {
+    assertCustomModelsSupported(provider);
     const predefined = await resolveProvider(provider).models.getSupportedModels();
     const normalized = normalizeCustomModelInput(input);
     assertModelIdAvailable(provider, predefined, normalized.id);
@@ -291,6 +304,7 @@ export const createProviderModelsService = (dependencies: ProviderModelsServiceD
     recordId: number,
     input: CustomProviderModelInput,
   ): Promise<{ model: ProviderModelOption; models: ProviderModelsDefinition }> => {
+    assertCustomModelsSupported(provider);
     const predefined = await resolveProvider(provider).models.getSupportedModels();
     readCustomModel(provider, recordId);
     const normalized = normalizeCustomModelInput(input);
@@ -325,6 +339,7 @@ export const createProviderModelsService = (dependencies: ProviderModelsServiceD
     provider: LLMProvider,
     recordId: number,
   ): Promise<{ model: ProviderModelOption; models: ProviderModelsDefinition }> => {
+    assertCustomModelsSupported(provider);
     const predefined = await resolveProvider(provider).models.getSupportedModels();
     readCustomModel(provider, recordId);
     // Sessions on the deleted model move to the default of the catalog left

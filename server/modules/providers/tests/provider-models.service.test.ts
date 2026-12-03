@@ -391,6 +391,7 @@ test('allowed effort levels come from the provider, not from the built-in models
     claude: ['low', 'medium', 'high', 'xhigh', 'max', 'ultracode'],
     codex: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
     cursor: [],
+    antigravity: [],
     opencode: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'thinking'],
   };
   for (const [provider, levels] of Object.entries(expectedLevels) as Array<[LLMProvider, string[]]>) {
@@ -628,4 +629,20 @@ test('resolveResumeModel never consults provider-global state', async () => {
 
   assert.equal(model, 'gpt-5.5');
   assert.equal(providerLookups, 0);
+});
+
+
+test('Antigravity only offers the Google account catalog, even with persisted overrides', async () => {
+  const { service, catalog, settings } = createTestService();
+  catalog.createCustomProviderModel('antigravity', { model: 'Unavailable model', id: 'unavailable' });
+  settings.set('provider_models_custom_only:antigravity', 'true');
+  const models = await service.getProviderModels('antigravity');
+  assert.deepEqual(models.OPTIONS.map((option) => option.value), ['antigravity-default']);
+  assert.equal(models.CUSTOM_MODELS_ONLY, false);
+  for (const operation of [
+    () => service.createCustomModel('antigravity', { model: 'Custom', id: 'arbitrary' }),
+    () => service.setCustomModelsOnly('antigravity', true),
+  ]) {
+    await assert.rejects(operation, (error) => error instanceof AppError && error.code === 'CUSTOM_MODELS_UNAVAILABLE');
+  }
 });

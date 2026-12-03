@@ -780,7 +780,7 @@ function handleChatSubscribe(
     }
 
     // Pending approvals are tracked under the app session id inside the
-    // Claude runtime, so they can be looked up directly.
+    // provider runtime, so they can be looked up directly.
     const pendingPermissions = dependencies.runtime.getPendingApprovalsForSession(sessionId);
 
     sendJson(ws, {
@@ -806,8 +806,7 @@ function handleChatSubscribe(
 
 /**
  * Handles `chat.permission-response`: forwards a tool-approval decision to the
- * pending approval resolver (Claude is the only provider with interactive
- * approvals today, but the message is intentionally provider-neutral).
+ * pending approval resolver for the runtime that owns the request.
  */
 function handlePermissionResponse(data: AnyRecord, dependencies: ChatWebSocketDependencies): void {
   if (typeof data.requestId !== 'string' || data.requestId.length === 0) {
@@ -815,7 +814,7 @@ function handlePermissionResponse(data: AnyRecord, dependencies: ChatWebSocketDe
   }
 
   dependencies.runtime.resolveToolApproval(data.requestId, {
-    allow: Boolean(data.allow),
+    allow: data.allow === true,
     updatedInput: data.updatedInput,
     message: typeof data.message === 'string' ? data.message : undefined,
     rememberEntry: data.rememberEntry,

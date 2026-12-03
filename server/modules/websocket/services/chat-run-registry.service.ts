@@ -90,6 +90,13 @@ function evictRunLater(run: ChatRun): void {
   timer.unref?.();
 }
 
+// AGY writes its own transcript, but CloudCLI only indexes AGY sessions created
+// through this gateway. A resumed turn therefore has no file watcher to update recents.
+async function publishAntigravityActivity(sessionId: string): Promise<void> {
+  sessionsDb.touchSession(sessionId);
+  await broadcastSessionUpserted(sessionId);
+}
+
 /**
  * Decorates one outbound live event for a run and records it in the event log.
  *
@@ -123,6 +130,11 @@ function decorateAndRecordEvent(run: ChatRun, message: NormalizedMessage): Norma
     outbound.actualSessionId = run.appSessionId;
     run.status = 'completed';
     run.completedAt = Date.now();
+    if (run.provider === 'antigravity' && run.providerSessionId) {
+      void publishAntigravityActivity(run.appSessionId).catch((error) => {
+        console.error('[ChatRunRegistry] Failed to update Antigravity session activity', error);
+      });
+    }
     evictRunLater(run);
   }
 

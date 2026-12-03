@@ -1461,7 +1461,8 @@ export const terminalTextStyles = {
 // ---------------------------
 //----------------- CLI VERSION PROBE UTILITIES ------------
 /**
- * Pulls the version number out of what a CLI prints for `--version`.
+ * Parses CLI version output for the shared installation probe and the asynchronous
+ * Antigravity provider status probe. Both use the same version token format.
  *
  * Each provider CLI wraps it differently: `2.1.295 (Claude Code)`,
  * `codex-cli 0.156.1`, a bare `1.18.25` from OpenCode, and the date-based
@@ -1469,7 +1470,7 @@ export const terminalTextStyles = {
  * `major.minor.patch` token with any `-prerelease` or `+build` suffix, or null
  * when the text has none.
  */
-function parseCliVersion(output: string): string | null {
+export function parseCliVersion(output: string): string | null {
   const match = stripAnsiSequences(output).match(/\d+\.\d+\.\d+(?:[-+][0-9A-Za-z][0-9A-Za-z.+-]*)?/);
   return match ? match[0] : null;
 }

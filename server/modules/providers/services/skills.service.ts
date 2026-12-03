@@ -1,3 +1,4 @@
+import { AppError } from '@/shared/utils.js';
 import { providerRegistry } from '@/modules/providers/provider.registry.js';
 import type {
   ProviderSkill,
@@ -5,6 +6,17 @@ import type {
   ProviderSkillListOptions,
   ProviderSkillRemoveInput,
 } from '@/shared/types.js';
+
+function requireSkills(providerName: string) {
+  const { skills } = providerRegistry.resolveProvider(providerName);
+  if (!skills) {
+    throw new AppError(`Skill configuration is unavailable for "${providerName}".`, {
+      code: 'PROVIDER_SKILLS_UNAVAILABLE',
+      statusCode: 400,
+    });
+  }
+  return skills;
+}
 
 export const providerSkillsService = {
   /**
@@ -14,8 +26,7 @@ export const providerSkillsService = {
     providerName: string,
     options?: ProviderSkillListOptions,
   ): Promise<ProviderSkill[]> {
-    const provider = providerRegistry.resolveProvider(providerName);
-    return provider.skills.listSkills(options);
+    return providerRegistry.resolveProvider(providerName).skills?.listSkills(options) ?? [];
   },
 
   /**
@@ -25,15 +36,13 @@ export const providerSkillsService = {
     providerName: string,
     input: ProviderSkillCreateInput,
   ): Promise<ProviderSkill[]> {
-    const provider = providerRegistry.resolveProvider(providerName);
-    return provider.skills.addSkills(input);
+    return requireSkills(providerName).addSkills(input);
   },
 
   async removeProviderSkill(
     providerName: string,
     input: ProviderSkillRemoveInput,
   ): Promise<{ removed: boolean; provider: string; directoryName: string }> {
-    const provider = providerRegistry.resolveProvider(providerName);
-    return provider.skills.removeSkill(input);
+    return requireSkills(providerName).removeSkill(input);
   },
 };

@@ -45,6 +45,24 @@ async function withIsolatedDatabase(runTest: () => void | Promise<void>): Promis
   }
 }
 
+test('finishing a resumed Antigravity turn advances its sidebar activity', async () => {
+  await withIsolatedDatabase(() => {
+    sessionsDb.createAppSession('app-agy', 'antigravity', '/workspace/agy', 'My session');
+    sessionsDb.assignProviderSessionId('app-agy', 'native-agy');
+    sessionsDb.createSession('native-agy', 'antigravity', '/workspace/agy', undefined, undefined, '2020-01-01T00:00:00Z');
+    const previous = sessionsDb.getSessionById('app-agy')!.updated_at;
+    const run = chatRunRegistry.startRun({
+      appSessionId: 'app-agy', provider: 'antigravity', providerSessionId: 'native-agy', connection: null, userId: 1,
+    });
+    assert.ok(run);
+    chatRunRegistry.completeRun('app-agy', { exitCode: 0 });
+    const current = sessionsDb.getSessionById('app-agy')!;
+    assert.ok(Date.parse(current.updated_at) > Date.parse(previous));
+    assert.equal(current.custom_name, 'My session');
+    assert.equal(current.provider_session_id, 'native-agy');
+  });
+});
+
 test('live events are remapped to the app session id and sequenced', async () => {
   await withIsolatedDatabase(() => {
     sessionsDb.createAppSession('app-run-1', 'claude', '/workspace/demo');

@@ -81,6 +81,36 @@ test('session creation route names a CloudCLI session from the initial message',
   });
 });
 
+test('Antigravity sessions use the gateway id, account catalog and interactive permissions', async () => {
+  await withProviderServer(async (baseUrl, workspacePath) => {
+    const res = await fetch(`${baseUrl}/api/providers/sessions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'antigravity', projectPath: workspacePath, initialMessage: 'Hello Gemini' }),
+    });
+    assert.equal(res.status, 201);
+    const { data: { sessionId } } = await res.json() as { data: { sessionId: string } };
+    assert.equal(sessionsDb.getSessionById(sessionId)?.provider, 'antigravity');
+
+    const response = await fetch(`${baseUrl}/api/providers/antigravity/capabilities`);
+    assert.equal(response.status, 200);
+    const { data } = await response.json() as { data: { supportsAbort: boolean; supportsPermissionRequests: boolean; defaultPermissionMode: string; permissionModes: string[] } };
+    assert.equal(data.supportsAbort, true);
+    assert.equal(data.supportsPermissionRequests, true);
+    assert.equal(data.defaultPermissionMode, 'default');
+    assert.ok(data.permissionModes.includes('acceptEdits'));
+
+    const override = await fetch(`${baseUrl}/api/providers/antigravity/models`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'Unavailable', id: 'nonexistent' }),
+    });
+    assert.equal(override.status, 400);
+    const payload = await override.json() as { error: { code: string } };
+    assert.equal(payload.error.code, 'CUSTOM_MODELS_UNAVAILABLE');
+  });
+});
+
 test('conversation search streams title matches before transcript results', async () => {
   await withProviderServer(async (baseUrl, workspacePath) => {
     sessionsDb.createAppSession(

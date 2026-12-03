@@ -439,6 +439,11 @@ export const sessionsDb = {
     ).run(effort, sessionId);
   },
 
+  /** The WebSocket gateway records activity for sessions without a native filesystem watcher. */
+  touchSession(sessionId: string): void {
+    getConnection().prepare('UPDATE sessions SET updated_at = CURRENT_TIMESTAMP WHERE session_id = ?').run(sessionId);
+  },
+
   updateSessionCustomName(sessionId: string, customName: string): void {
     const db = getConnection();
     db.prepare(

@@ -1,4 +1,6 @@
 export { sessionSynchronizerService } from './services/session-synchronizer.service.js';
+// The shell gateway launches the same configured binary as ACP chats.
+export { resolveAntigravityCommand } from './list/antigravity/antigravity-cli.js';
 export { providerSkillsService } from './services/skills.service.js';
 export { providerMcpService } from './services/mcp.service.js';
 export { providerCapabilitiesService } from './services/provider-capabilities.service.js';
